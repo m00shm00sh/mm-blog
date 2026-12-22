@@ -1,0 +1,57 @@
+namespace CsSsg.Src.Search;
+
+/// <summary>
+/// Configuration for hybrid post search and embedding backfill.
+/// </summary>
+public sealed class SearchOptions
+{
+    public const string SectionName = "Search";
+
+    /// <summary>Maximum token dimensionality accepted by the search schema.</summary>
+    public const int EmbeddingDimensions = 384;
+
+    public int DefaultLimit { get; set; } = 10;
+
+    public int MaxLimit { get; set; } = 50;
+
+    public int MaxQueryLength { get; set; } = 512;
+
+    public int RrfK { get; set; } = 60;
+
+    public double LexicalWeight { get; set; } = 1.0;
+
+    public double VectorWeight { get; set; } = 0.7;
+
+    /// <summary>Cosine distance cutoff for vector candidates; lower values require closer embeddings.</summary>
+    public double MaxVectorDistance { get; set; } = 0.8;
+
+    public int CandidateMultiplier { get; set; } = 4;
+
+    public int MinCandidateLimit { get; set; } = 50;
+
+    public int MaxCandidateLimit { get; set; } = 500;
+
+    public EmbeddingOptions Embeddings { get; set; } = new();
+}
+
+/// <summary>
+/// Embedding provider and backfill worker configuration.
+/// </summary>
+public sealed class EmbeddingOptions
+{
+    public const string ProviderNone = "none";
+    public const string ProviderHashing = "hashing";
+
+    public bool Enabled { get; set; }
+
+    /// <summary>Built-in provider selector. External providers replace the DI registration directly.</summary>
+    public string Provider { get; set; } = ProviderNone;
+
+    public int Dimensions { get; set; } = SearchOptions.EmbeddingDimensions;
+
+    public int MaxInputCharacters { get; set; } = 8000;
+
+    public int BatchSize { get; set; } = 16;
+
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(15);
+}

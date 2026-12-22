@@ -2,7 +2,8 @@
 
 ## Requirements:
 - .NET 10
-- PostgreSQL 18+ (server-side UUIDv7 support for slug conflict resolution)
+- PostgreSQL 18+ with the `pgvector` extension (server-side UUIDv7 support for slug conflict resolution;
+  hybrid post search uses the `vector` type from migration `0023_AddPostSearch.sql`)
 
 ## Usage:
 - Apply migration(s) in CsSsg.Src/Sql/Postgres/*
@@ -110,6 +111,16 @@
   scheme (`https://`). OTLP is disabled by default and requires no collector for local startup or tests.
 - See [docs/observability.md](docs/observability.md) for metric names/tags, cardinality budgets, redaction
   rules, retention/access guidance, and the operational runbook.
+
+## Search:
+- Post search uses a database-side hybrid query over `post_search_documents`: weighted English full-text
+  `tsvector` search over `(title, contents)` plus `pgvector` cosine similarity, fused with reciprocal rank
+  fusion in PostgreSQL.
+- The current searchable revision is maintained automatically from `posts.latest_revision_id`; title/body
+  changes clear the stored embedding so the background worker re-embeds it.
+- Embeddings are pluggable via `IEmbeddingGenerator` and disabled by default. `Search:Embeddings:Provider`
+  supports the built-in deterministic `hashing` provider for development; replace the DI registration for a
+  semantic provider. See [docs/search.md](docs/search.md) for configuration, backfill, and extension setup.
 
 ## TODO:
 - implement non-static functionality for static content (media, styling, etc)

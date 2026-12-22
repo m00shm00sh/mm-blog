@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
 using Microsoft.AspNetCore.Routing.Constraints;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ZiggyCreatures.Caching.Fusion;
 
 using CsSsg.Src.Auth;
@@ -14,6 +15,7 @@ using CsSsg.Src.Observability;
 using CsSsg.Src.Post;
 using CsSsg.Src.Program;
 using CsSsg.Src.RateLimiting;
+using CsSsg.Src.Search;
 using CsSsg.Src.Static;
 using CsSsg.Src.User;
 
@@ -77,6 +79,38 @@ builder.Services.AddOptions<MediaBlobGcOptions>()
     .Validate(o => o.Interval > TimeSpan.Zero, "MediaBlobGc:Interval must be positive")
     .Validate(o => o.GracePeriod > TimeSpan.Zero, "MediaBlobGc:GracePeriod must be positive")
     .Validate(o => o.BatchSize > 0, "MediaBlobGc:BatchSize must be positive");
+builder.Services.AddOptions<SearchOptions>()
+    .Bind(builder.Configuration.GetSection(SearchOptions.SectionName))
+    .Validate(o => o.DefaultLimit > 0, "Search:DefaultLimit must be positive")
+    .Validate(o => o.MaxLimit >= o.DefaultLimit, "Search:MaxLimit must be at least DefaultLimit")
+    .Validate(o => o.MaxQueryLength > 0, "Search:MaxQueryLength must be positive")
+    .Validate(o => o.RrfK > 0, "Search:RrfK must be positive")
+    .Validate(o => o is { LexicalWeight: >= 0, VectorWeight: >= 0 }
+        && (o.LexicalWeight > 0 || o.VectorWeight > 0),
+        "Search branch weights must be non-negative and at least one must be positive")
+    .Validate(o => o is { MaxVectorDistance: > 0 and <= 2 },
+        "Search:MaxVectorDistance must be in (0, 2]")
+    .Validate(o => o is { CandidateMultiplier: > 0, MinCandidateLimit: > 0 }
+        && o.MaxCandidateLimit >= o.MinCandidateLimit,
+        "Search candidate limit settings must be positive and ordered")
+    .Validate(o => o.Embeddings.Dimensions == SearchOptions.EmbeddingDimensions,
+        $"Search:Embeddings:Dimensions must be {SearchOptions.EmbeddingDimensions} to match the schema")
+    .Validate(o => !o.Embeddings.Enabled || o.Embeddings.Provider == EmbeddingOptions.ProviderHashing,
+        "Search:Embeddings:Enabled requires a registered provider; the built-in provider is 'hashing'")
+    .Validate(o => o.Embeddings is { BatchSize: > 0, MaxInputCharacters: > 0 }
+        && o.Embeddings.PollInterval > TimeSpan.Zero,
+        "Search:Embeddings batch, input, and poll settings must be positive")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IEmbeddingGenerator>(sp =>
+{
+    var opts = sp.GetRequiredService<IOptions<SearchOptions>>().Value;
+    return opts.Embeddings is { Enabled: true, Provider: EmbeddingOptions.ProviderHashing }
+        ? new HashingEmbeddingGenerator(opts.Embeddings.Dimensions)
+        : new NullEmbeddingGenerator();
+});
+builder.Services.AddScoped<PostSearchService>();
+builder.Services.AddScoped<PostSearchEmbeddingProcessor>();
+builder.Services.AddHostedService<PostSearchEmbeddingWorker>();
 // The cleaner is storage-handler agnostic, so it must not be gated on any particular storage backend. It
 // exits immediately when the resolver has no handlers, so registering it unconditionally is safe.
 builder.Services.AddHostedService<MediaBlobGarbageCollector>();
