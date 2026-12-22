@@ -6,7 +6,6 @@ namespace CsSsg.Src.Search;
 public sealed record PostSearchResult(
     string Slug,
     string Title,
-    Guid AuthorId,
     string AuthorHandle,
     DateTimeOffset LastModified,
     int RevisionCount,
@@ -20,5 +19,6 @@ public sealed record PostSearchResult(
 public sealed record PostSearchResponse(
     string Query,
     IReadOnlyList<PostSearchResult> Results,
-    bool VectorUsed
+    bool VectorUsed,
+    string? NextCursor = null
 );

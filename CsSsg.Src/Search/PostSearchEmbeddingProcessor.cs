@@ -1,6 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Npgsql;
-using NpgsqlTypes;
+using Pgvector;
 
 using CsSsg.Src.Db;
 
@@ -42,8 +42,7 @@ internal sealed class PostSearchEmbeddingProcessor(
                 var vector = await generator.EmbedAsync(input, token);
                 if (!EmbeddingVectorLiteral.IsValid(vector, generator.Dimensions))
                     throw new InvalidOperationException("embedding generator returned an invalid vector");
-                var literal = EmbeddingVectorLiteral.Format(vector);
-                if (await UpdateEmbeddingAsync(generator.ModelId, literal, document, token))
+                if (await UpdateEmbeddingAsync(generator.ModelId, vector, document, token))
                     embeddedCount++;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -75,67 +74,42 @@ internal sealed class PostSearchEmbeddingProcessor(
 
     private async Task<List<PendingDocument>> FetchPendingAsync(
         string modelId, int batchSize, CancellationToken token)
-    {
-        const string query =
-            """
-            SELECT post_id, revision_id, title, contents
-            FROM post_search_documents
-            WHERE embedding_model IS NULL OR embedding_model <> @embedding_model
-            ORDER BY embedding_attempted_at ASC NULLS FIRST, updated_at ASC, post_id ASC
-            LIMIT @batch_size
-            """;
-        var connection = await db.GetPostgresConnectionAsync(token);
-        await using var cmd = new NpgsqlCommand(query, connection);
-        cmd.Parameters.AddWithValue("embedding_model", NpgsqlDbType.Text, modelId);
-        cmd.Parameters.AddWithValue("batch_size", NpgsqlDbType.Integer, Math.Max(1, batchSize));
-        var pending = new List<PendingDocument>();
-        await using var reader = await cmd.ExecuteReaderAsync(token);
-        while (await reader.ReadAsync(token))
-        {
-            pending.Add(new PendingDocument(
-                PostId: reader.GetFieldValue<Guid>(reader.GetOrdinal("post_id")),
-                RevisionId: reader.GetFieldValue<Guid>(reader.GetOrdinal("revision_id")),
-                Title: reader.GetString(reader.GetOrdinal("title")),
-                Contents: reader.GetString(reader.GetOrdinal("contents"))));
-        }
-        return pending;
-    }
+        => await db.PostSearchDocuments.AsNoTracking()
+            .Where(d => d.EmbeddingModel == null || d.EmbeddingModel != modelId)
+            .OrderBy(d => d.EmbeddingAttemptedAt != null)
+            .ThenBy(d => d.EmbeddingAttemptedAt)
+            .ThenBy(d => d.UpdatedAt)
+            .ThenBy(d => d.PostId)
+            .Take(Math.Max(1, batchSize))
+            .Select(d => new PendingDocument(d.PostId, d.RevisionId, d.Title, d.Contents))
+            .ToListAsync(token);
 
     private async Task<bool> UpdateEmbeddingAsync(
-        string modelId, string literal, PendingDocument document, CancellationToken token)
+        string modelId, float[] embedding, PendingDocument document, CancellationToken token)
     {
-        const string update =
-            """
-            UPDATE post_search_documents
-            SET embedding = CAST(@embedding AS vector),
-                embedding_model = @embedding_model,
-                embedded_at = now(),
-                embedding_attempted_at = now()
-            WHERE post_id = @post_id AND revision_id = @revision_id
-            """;
-        var connection = await db.GetPostgresConnectionAsync(token);
-        await using var cmd = new NpgsqlCommand(update, connection);
-        cmd.Parameters.AddWithValue("embedding", NpgsqlDbType.Text, literal);
-        cmd.Parameters.AddWithValue("embedding_model", NpgsqlDbType.Text, modelId);
-        cmd.Parameters.AddWithValue("post_id", NpgsqlDbType.Uuid, document.PostId);
-        cmd.Parameters.AddWithValue("revision_id", NpgsqlDbType.Uuid, document.RevisionId);
-        return await cmd.ExecuteNonQueryAsync(token) > 0;
+        var now = AsUnspecified(DateTime.UtcNow);
+        var vector = new Vector(embedding);
+        var updated = await db.PostSearchDocuments
+            .Where(d => d.PostId == document.PostId && d.RevisionId == document.RevisionId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(d => d.Embedding, vector)
+                .SetProperty(d => d.EmbeddingModel, modelId)
+                .SetProperty(d => d.EmbeddedAt, now)
+                .SetProperty(d => d.EmbeddingAttemptedAt, now), token);
+        return updated > 0;
     }
 
     private async Task MarkAttemptAsync(PendingDocument document, CancellationToken token)
     {
-        const string update =
-            """
-            UPDATE post_search_documents
-            SET embedding_attempted_at = now()
-            WHERE post_id = @post_id AND revision_id = @revision_id
-            """;
-        var connection = await db.GetPostgresConnectionAsync(token);
-        await using var cmd = new NpgsqlCommand(update, connection);
-        cmd.Parameters.AddWithValue("post_id", NpgsqlDbType.Uuid, document.PostId);
-        cmd.Parameters.AddWithValue("revision_id", NpgsqlDbType.Uuid, document.RevisionId);
-        await cmd.ExecuteNonQueryAsync(token);
+        var now = AsUnspecified(DateTime.UtcNow);
+        await db.PostSearchDocuments
+            .Where(d => d.PostId == document.PostId && d.RevisionId == document.RevisionId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(d => d.EmbeddingAttemptedAt, now), token);
     }
+
+    private static DateTime AsUnspecified(DateTime value)
+        => DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
 
     private static string BuildInput(string title, string contents, int maxCharacters)
     {

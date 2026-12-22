@@ -1,162 +1,139 @@
-using System.Data;
 using System.Security.Claims;
-using Npgsql;
-using NpgsqlTypes;
+using Microsoft.EntityFrameworkCore;
+using Pgvector;
+using Pgvector.EntityFrameworkCore;
 
-using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
 using CsSsg.Src.Observability;
+using CsSsg.Src.Post;
 
 namespace CsSsg.Src.Search;
 
 internal static class PostSearchRepositoryExtensions
 {
-    private const string HybridSearchSql =
-        """
-        WITH search_query AS (
-            SELECT websearch_to_tsquery('english', @query) AS tsq
-        ),
-        accessible AS (
-            SELECT p.id, p.slug, p.author_id, p.updated_at, p.num_revs
-            FROM posts p
-            WHERE p.author_id = @user_id
-               OR EXISTS (
-                   SELECT 1
-                   FROM post_tags pt
-                   WHERE pt.post_id = p.id
-                     AND pt.tag = ANY(@search_tags)
-               )
-        ),
-        lexical AS (
-            SELECT d.post_id,
-                   ts_rank_cd(d.search_tsv, sq.tsq) AS rank_score
-            FROM post_search_documents d
-            JOIN accessible a ON a.id = d.post_id
-            CROSS JOIN search_query sq
-            WHERE d.search_tsv @@ sq.tsq
-            ORDER BY rank_score DESC, d.post_id
-            LIMIT @branch_limit
-        ),
-        lexical_ranked AS (
-            SELECT post_id,
-                   row_number() OVER (ORDER BY rank_score DESC, post_id) AS rnk
-            FROM lexical
-        ),
-        vector AS (
-            SELECT d.post_id,
-                   d.embedding <=> CAST(@query_embedding AS vector) AS distance
-            FROM post_search_documents d
-            JOIN accessible a ON a.id = d.post_id
-            WHERE @query_embedding IS NOT NULL
-              AND @embedding_model IS NOT NULL
-              AND d.embedding IS NOT NULL
-              AND d.embedding_model = @embedding_model
-              AND d.embedding <=> CAST(@query_embedding AS vector) <= @max_vector_distance
-            ORDER BY distance ASC, d.post_id
-            LIMIT @branch_limit
-        ),
-        vector_ranked AS (
-            SELECT post_id,
-                   row_number() OVER (ORDER BY distance ASC, post_id) AS rnk
-            FROM vector
-        ),
-        fused AS (
-            SELECT post_id, SUM(weight) AS score
-            FROM (
-                SELECT post_id, @lexical_weight / (@rrf_k + rnk) AS weight
-                FROM lexical_ranked
-                UNION ALL
-                SELECT post_id, @vector_weight / (@rrf_k + rnk) AS weight
-                FROM vector_ranked
-            ) weighted
-            GROUP BY post_id
-        )
-        SELECT a.slug,
-               d.title,
-               a.author_id,
-               u.email AS author_handle,
-               a.updated_at,
-               a.num_revs,
-               COALESCE(
-                   (SELECT array_agg(pt.tag::text ORDER BY pt.tag)
-                    FROM post_tags pt
-                    WHERE pt.post_id = a.id),
-                   ARRAY[]::text[]
-               ) AS tags,
-               f.score
-        FROM fused f
-        JOIN accessible a ON a.id = f.post_id
-        JOIN post_search_documents d ON d.post_id = a.id
-        JOIN users u ON u.id = a.author_id
-        ORDER BY f.score DESC, a.id
-        LIMIT @limit OFFSET @offset
-        """;
+    private const int RrfScorePrecision = 12;
 
     extension(AppDbContext ctx)
     {
         /// <summary>
-        /// Runs a database-side hybrid search over accessible posts. Lexical and vector candidate lists are
-        /// generated in PostgreSQL and fused with reciprocal rank fusion. A null query embedding limits the
-        /// search to the lexical branch.
+        /// Runs a hybrid search over accessible posts. PostgreSQL computes the lexical and vector candidate
+        /// lists (including permission filtering and ranking); reciprocal rank fusion runs after both EF queries
+        /// return. A null query embedding limits the search to the lexical branch.
         /// </summary>
-        internal async Task<List<PostSearchResult>> SearchContentAsync(
+        internal async Task<PostSearchPage> SearchContentAsync(
             ClaimsPrincipal? user, string query, float[]? queryEmbedding, string? embeddingModel,
-            SearchOptions options, int limit, int offset, CancellationToken token)
+            SearchOptions options, int limit, PostSearchCursor? cursor, CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.post.search", "select");
-            var viewer = user ?? AuthenticationExtensions.NullUser;
-            if (!viewer.TryGetUidAndSave(out var uid))
-            {
-                viewer = AuthenticationExtensions.NullUser;
-                uid = Guid.Empty;
-            }
-            var searchTags = viewer.GetRoles(RoleNamespace.Search).Distinct().ToArray();
+            var access = user.ResolveSearchAccess();
             var branchLimit = Math.Min(
                 options.MaxCandidateLimit,
-                Math.Max(options.MinCandidateLimit, (limit + offset) * options.CandidateMultiplier));
+                Math.Max(options.MinCandidateLimit, limit * options.CandidateMultiplier));
 
-            var queryEmbeddingLiteral = queryEmbedding is null
-                ? null
-                : EmbeddingVectorLiteral.Format(queryEmbedding);
+            var accessiblePosts = ctx.Posts.AsNoTracking().WhereAccessibleBy(access);
 
-            var connection = await ctx.GetPostgresConnectionAsync(token);
-            await using var cmd = new NpgsqlCommand(HybridSearchSql, connection);
-            cmd.Parameters.AddWithValue("query", NpgsqlDbType.Text, query);
-            cmd.Parameters.AddWithValue("user_id", NpgsqlDbType.Uuid, uid);
-            cmd.Parameters.AddWithValue(
-                "search_tags", NpgsqlDbType.Array | NpgsqlDbType.Text, searchTags);
-            cmd.Parameters.AddWithValue("branch_limit", NpgsqlDbType.Integer, branchLimit);
-            cmd.Parameters.AddWithValue(
-                "query_embedding", NpgsqlDbType.Text,
-                (object?)queryEmbeddingLiteral ?? DBNull.Value);
-            cmd.Parameters.AddWithValue(
-                "embedding_model", NpgsqlDbType.Text,
-                (object?)embeddingModel ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("rrf_k", NpgsqlDbType.Double, (double)options.RrfK);
-            cmd.Parameters.AddWithValue("lexical_weight", NpgsqlDbType.Double, options.LexicalWeight);
-            cmd.Parameters.AddWithValue("vector_weight", NpgsqlDbType.Double, options.VectorWeight);
-            cmd.Parameters.AddWithValue(
-                "max_vector_distance", NpgsqlDbType.Double, options.MaxVectorDistance);
-            cmd.Parameters.AddWithValue("limit", NpgsqlDbType.Integer, limit);
-            cmd.Parameters.AddWithValue("offset", NpgsqlDbType.Integer, offset);
+            var lexicalQuery =
+                from d in ctx.PostSearchDocuments.AsNoTracking()
+                join p in accessiblePosts on d.PostId equals p.Id
+                where d.SearchTsv.Matches(EF.Functions.WebSearchToTsQuery("english", query))
+                orderby d.SearchTsv.RankCoverDensity(
+                    EF.Functions.WebSearchToTsQuery("english", query)) descending, d.PostId
+                select d.PostId;
+            var lexicalIds = await lexicalQuery.Take(branchLimit).ToListAsync(token);
 
-            var results = new List<PostSearchResult>();
-            await using var reader = await cmd.ExecuteReaderAsync(CommandBehavior.SingleResult, token);
-            while (await reader.ReadAsync(token))
+            IReadOnlyList<Guid> vectorIds = [];
+            if (queryEmbedding is not null && embeddingModel is not null)
             {
-                var updatedAt = reader.GetFieldValue<DateTime>(reader.GetOrdinal("updated_at"));
+                var queryVector = new Vector(queryEmbedding);
+                var vectorQuery =
+                    from d in ctx.PostSearchDocuments.AsNoTracking()
+                    join p in accessiblePosts on d.PostId equals p.Id
+                    where d.Embedding != null
+                          && d.EmbeddingModel == embeddingModel
+                          && d.Embedding.CosineDistance(queryVector) <= options.MaxVectorDistance
+                    orderby d.Embedding!.CosineDistance(queryVector), d.PostId
+                    select d.PostId;
+                vectorIds = await vectorQuery.Take(branchLimit).ToListAsync(token);
+            }
+
+            var fused = FuseCandidates(lexicalIds, vectorIds, options);
+            if (cursor is { } position)
+            {
+                fused = [.. fused.Where(hit =>
+                {
+                    var scoreComparison = hit.Score.CompareTo(position.Score);
+                    return scoreComparison < 0
+                        || (scoreComparison == 0 && hit.PostId.CompareTo(position.PostId) > 0);
+                })];
+            }
+            var page = fused.Take(limit).ToList();
+            if (page.Count == 0)
+            {
+                operation.SetResult("success");
+                return new PostSearchPage([], null);
+            }
+            var nextCursor = fused.Count > page.Count
+                ? new PostSearchCursor(page[^1].Score, page[^1].PostId)
+                : (PostSearchCursor?)null;
+
+            var pageIds = page.Select(hit => hit.PostId).ToList();
+            var rows = await (
+                from p in ctx.Posts.AsNoTracking()
+                join d in ctx.PostSearchDocuments.AsNoTracking() on p.Id equals d.PostId
+                where pageIds.Contains(p.Id)
+                select new
+                {
+                    PostId = p.Id,
+                    p.Slug,
+                    d.Title,
+                    AuthorHandle = p.Author.Email,
+                    p.UpdatedAt,
+                    RevisionCount = p.NumberOfRevisions,
+                    Tags = p.Tags.Select(t => t.Tag).ToList()
+                }).ToListAsync(token);
+            var rowsById = rows.ToDictionary(row => row.PostId);
+            var results = new List<PostSearchResult>(page.Count);
+            foreach (var hit in page)
+            {
+                if (!rowsById.TryGetValue(hit.PostId, out var row))
+                    continue;
                 results.Add(new PostSearchResult(
-                    Slug: reader.GetString(reader.GetOrdinal("slug")),
-                    Title: reader.GetString(reader.GetOrdinal("title")),
-                    AuthorId: reader.GetFieldValue<Guid>(reader.GetOrdinal("author_id")),
-                    AuthorHandle: reader.GetString(reader.GetOrdinal("author_handle")),
-                    LastModified: new DateTimeOffset(DateTime.SpecifyKind(updatedAt, DateTimeKind.Utc)),
-                    RevisionCount: reader.GetInt32(reader.GetOrdinal("num_revs")),
-                    Tags: reader.GetFieldValue<string[]>(reader.GetOrdinal("tags")),
-                    Score: reader.GetDouble(reader.GetOrdinal("score"))));
+                    Slug: row.Slug,
+                    Title: row.Title,
+                    AuthorHandle: row.AuthorHandle,
+                    LastModified: new DateTimeOffset(
+                        DateTime.SpecifyKind(row.UpdatedAt, DateTimeKind.Utc)),
+                    RevisionCount: row.RevisionCount,
+                    Tags: row.Tags,
+                    Score: hit.Score));
             }
             operation.SetResult("success");
-            return results;
+            return new PostSearchPage(results, nextCursor);
         }
     }
+
+    private static List<(Guid PostId, double Score)> FuseCandidates(
+        IReadOnlyList<Guid> lexicalIds, IReadOnlyList<Guid> vectorIds, SearchOptions options)
+    {
+        var scores = new Dictionary<Guid, double>();
+        for (var i = 0; i < lexicalIds.Count; i++)
+        {
+            var postId = lexicalIds[i];
+            var contribution = options.LexicalWeight / (options.RrfK + i + 1);
+            scores[postId] = scores.GetValueOrDefault(postId) + contribution;
+        }
+        for (var i = 0; i < vectorIds.Count; i++)
+        {
+            var postId = vectorIds[i];
+            var contribution = options.VectorWeight / (options.RrfK + i + 1);
+            scores[postId] = scores.GetValueOrDefault(postId) + contribution;
+        }
+        return [.. scores
+            .Select(entry => (PostId: entry.Key, Score: NormalizeScore(entry.Value)))
+            .OrderByDescending(entry => entry.Score)
+            .ThenBy(entry => entry.PostId)];
+    }
+
+    private static double NormalizeScore(double score)
+        => Math.Round(score, RrfScorePrecision, MidpointRounding.AwayFromZero);
 }

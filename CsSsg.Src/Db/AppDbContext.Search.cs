@@ -1,11 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 
+using CsSsg.Src.Search;
+
 namespace CsSsg.Src.Db;
 
 public partial class AppDbContext
 {
     private static void ConfigureSearchModel(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasPostgresExtension("vector");
+
         modelBuilder.Entity<PostSearchDocument>(entity =>
         {
             entity.HasKey(e => e.PostId).HasName("post_search_documents_pkey");
@@ -18,6 +22,13 @@ public partial class AppDbContext
                 .HasMaxLength(250)
                 .HasColumnName("title");
             entity.Property(e => e.Contents).HasColumnName("contents");
+            entity.Property(e => e.SearchTsv)
+                .HasColumnType("tsvector")
+                .HasColumnName("search_tsv")
+                .ValueGeneratedOnAdd();
+            entity.Property(e => e.Embedding)
+                .HasColumnType($"vector({SearchOptions.EmbeddingDimensions})")
+                .HasColumnName("embedding");
             entity.Property(e => e.EmbeddingModel)
                 .HasMaxLength(128)
                 .HasColumnName("embedding_model");

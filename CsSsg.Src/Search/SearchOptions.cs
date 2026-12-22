@@ -10,9 +10,10 @@ public sealed class SearchOptions
     /// <summary>Maximum token dimensionality accepted by the search schema.</summary>
     public const int EmbeddingDimensions = 384;
 
-    public int DefaultLimit { get; set; } = 10;
+    public int DefaultLimit { get; set; } = 20;
 
-    public int MaxLimit { get; set; } = 50;
+    /// <summary>Hard upper bound for requested page size; requests above it are clamped.</summary>
+    public int MaxLimit { get; set; } = 100;
 
     public int MaxQueryLength { get; set; } = 512;
 
@@ -39,7 +40,7 @@ public sealed class SearchOptions
 /// </summary>
 public sealed class EmbeddingOptions
 {
-    public const string ProviderNone = "none";
+    private const string ProviderNone = "none";
     public const string ProviderHashing = "hashing";
 
     public bool Enabled { get; set; }

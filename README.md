@@ -113,9 +113,10 @@
   rules, retention/access guidance, and the operational runbook.
 
 ## Search:
-- Post search uses a database-side hybrid query over `post_search_documents`: weighted English full-text
-  `tsvector` search over `(title, contents)` plus `pgvector` cosine similarity, fused with reciprocal rank
-  fusion in PostgreSQL.
+- Post search uses EF Core queries over `post_search_documents`: weighted English full-text `tsvector` search
+  over `(title, contents)` plus `pgvector` cosine similarity, fused with reciprocal rank fusion after the
+  candidate queries return. Results use keyset pagination with a default page limit of 20 and a higher hard
+  cap; rows are filtered by the viewer's current `search` tag roles.
 - The current searchable revision is maintained automatically from `posts.latest_revision_id`; title/body
   changes clear the stored embedding so the background worker re-embeds it.
 - Embeddings are pluggable via `IEmbeddingGenerator` and disabled by default. `Search:Embeddings:Provider`

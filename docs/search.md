@@ -1,7 +1,7 @@
 # Post search and embeddings
 
-Post search is implemented in the database layer as a hybrid ranking query over a dedicated
-`post_search_documents` table.
+Post search uses a dedicated `post_search_documents` table with weighted full-text and pgvector columns;
+`PostSearchService` runs EF Core candidate queries and fuses them with reciprocal rank fusion.
 
 ## Schema and synchronization
 
@@ -20,23 +20,48 @@ Post search is implemented in the database layer as a hybrid ranking query over 
 ## Hybrid query
 
 `PostSearchService.SearchAsync` normalizes the query, optionally embeds it, and calls
-`AppDbContext.SearchContentAsync`.
+`AppDbContext.SearchContentAsync`. Candidate retrieval and ranking run as two EF Core queries; the resulting
+candidate lists are fused in memory with reciprocal rank fusion.
 
-- **Access control** uses the same rules as post listing: a post is eligible when the viewer is its author or
-  owns a `search` role matching one of its tags. Anonymous viewers have the built-in `search:public` role.
-- **Lexical branch** uses `websearch_to_tsquery('english', query)` and `ts_rank_cd`.
-- **Vector branch** uses cosine distance (`<=>`) only for documents embedded with the current generator model
-  and within `Search:MaxVectorDistance`.
+- **Access control** uses the same rules as `GetAvailableContent` through the shared
+  `ResolveSearchAccess`/`WhereAccessibleBy` EF helper: the viewer's current `search` role claims
+  (`ClaimsPrincipal.GetRoles(RoleNamespace.Search)`) become a tag filter in both candidate queries, and a post
+  is eligible when the viewer is its author or one of its tags matches a search role. Anonymous viewers use
+  the built-in `search:public` role. The predicate is applied before each branch's candidate limit so private
+  posts cannot consume result slots or leak through either branch.
+- **Lexical branch** uses Npgsql EF Core full-text search: `EF.Functions.WebSearchToTsQuery`, `Matches`, and
+  `RankCoverDensity`.
+- **Vector branch** uses `Pgvector.EntityFrameworkCore` `Vector.CosineDistance` against the mapped `vector(384)`
+  property, only for documents embedded with the current generator model and within
+  `Search:MaxVectorDistance`.
 - **Fusion** uses reciprocal rank fusion with `Search:RrfK`, `Search:LexicalWeight`, and
-  `Search:VectorWeight`. Candidate lists use a larger branch limit derived from the requested limit/offset.
+  `Search:VectorWeight`. Candidate lists use a branch limit derived from the requested page size.
 - If embeddings are disabled or embedding the query fails, search falls back to the lexical branch.
+- `PostgresSupportExtensions.OptionsBuilder` enables pgvector type mapping with `UseVector()`; the model maps
+  the `tsvector` and `vector` columns directly.
+
+## Pagination
+
+Search supports keyset (cursor) pagination only:
+
+- Results are ordered by fused score descending, then post id ascending; `NextCursor` encodes the last returned
+  position as an opaque base64url token.
+- `limit` defaults to the soft limit `Search:DefaultLimit` (20). Requests above `Search:MaxLimit` (100) are
+  clamped to the hard limit.
+- Cursors are bound to the query, embedding model/state, and search ranking configuration via a fingerprint.
+  Tampered, malformed, or mismatched cursors return a bad-request failure.
+- The cursor is a pagination position, not an authorization token: access control is evaluated again on every
+  request.
+- Pagination is bounded by the per-branch candidate window (`CandidateMultiplier`, `MinCandidateLimit`,
+  `MaxCandidateLimit`). A page is returned with a next cursor only while the fused candidate set still has
+  more rows; edits between pages can naturally shift ordering, as with any stateless ranked search.
 
 ## Configuration
 
 ```json
 "Search": {
-  "DefaultLimit": 10,
-  "MaxLimit": 50,
+  "DefaultLimit": 20,
+  "MaxLimit": 100,
   "RrfK": 60,
   "LexicalWeight": 1.0,
   "VectorWeight": 0.7,

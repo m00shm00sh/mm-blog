@@ -91,15 +91,20 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
         var token = TestContext.Current.CancellationToken;
         await using var db = _contextFactory();
         var authorId = await CreateUserAsync(db, $"hybrid-author-{Guid.NewGuid():N}@test", token);
+        var otherId = await CreateUserAsync(db, $"hybrid-other-{Guid.NewGuid():N}@test", token);
         var animalSlug = await CreatePostAsync(db, authorId,
             "Companion animals", "Cats purr loudly", null, token);
         var databaseSlug = await CreatePostAsync(db, authorId,
             "Database tuning", "SQL indexes and queries", null, token);
+        var otherAnimalSlug = await CreatePostAsync(db, otherId,
+            "Public companion animals", "Cats purr publicly", "public", token);
         var author = CreatePrincipal(authorId);
+        var publicReader = CreatePrincipal(otherId, "public");
 
         var generator = new KeywordEmbeddingGenerator();
         await ProcessPostAsync(db, authorId, animalSlug, generator, token);
         await ProcessPostAsync(db, authorId, databaseSlug, generator, token);
+        await ProcessPostAsync(db, otherId, otherAnimalSlug, generator, token);
 
         var options = CreateOptions(embeddingsEnabled: true);
         var service = new PostSearchService(
@@ -107,6 +112,10 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
         var vectorHit = await SearchAsync(service, author, "kitten", token);
         Assert.True(vectorHit.VectorUsed);
         Assert.Equal([animalSlug], vectorHit.Results.Select(r => r.Slug));
+
+        var publicVectorHit = await SearchAsync(service, publicReader, "kitten", token);
+        Assert.True(publicVectorHit.VectorUsed);
+        Assert.Equal([otherAnimalSlug], publicVectorHit.Results.Select(r => r.Slug));
 
         var lexicalOnlyService = new PostSearchService(
             db, generator, Options.Create(new SearchOptions()), TestMetrics.Create(),
@@ -119,6 +128,62 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
         var fallback = await SearchAsync(service, author, "purr", token);
         Assert.False(fallback.VectorUsed);
         Assert.Equal([animalSlug], fallback.Results.Select(r => r.Slug));
+    }
+
+    [Fact]
+    public async Task TestKeysetPagination_ReturnsDistinctPagesAndClampsHardLimit()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var db = _contextFactory();
+        var authorId = await CreateUserAsync(db, $"paging-author-{Guid.NewGuid():N}@test", token);
+        var author = CreatePrincipal(authorId);
+        var created = new List<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            created.Add(await CreatePostAsync(db, authorId,
+                $"Pagination item {i}", $"paginationtoken body {i}", null, token));
+        }
+        var options = Options.Create(new SearchOptions { DefaultLimit = 2, MaxLimit = 3 });
+        var service = CreateService(db, options, new KeywordEmbeddingGenerator());
+
+        var first = await SearchAsync(service, author, "paginationtoken", token);
+        Assert.Equal(2, first.Results.Count);
+        Assert.NotNull(first.NextCursor);
+        var second = await SearchAsync(service, author, "paginationtoken", token,
+            cursor: first.NextCursor);
+        Assert.Equal(2, second.Results.Count);
+        Assert.NotNull(second.NextCursor);
+        var third = await SearchAsync(service, author, "paginationtoken", token,
+            cursor: second.NextCursor);
+        Assert.Single(third.Results);
+        Assert.Null(third.NextCursor);
+
+        var pagedSlugs = first.Results.Concat(second.Results).Concat(third.Results)
+            .Select(r => r.Slug)
+            .ToList();
+        Assert.Equal(5, pagedSlugs.Distinct().Count());
+        Assert.Equal(created.OrderBy(s => s), pagedSlugs.OrderBy(s => s));
+
+        var hardLimited = await SearchAsync(service, author, "paginationtoken", token, limit: 100);
+        Assert.Equal(3, hardLimited.Results.Count);
+        Assert.NotNull(hardLimited.NextCursor);
+
+        var invalidCursor = await service.SearchAsync(
+            author, "paginationtoken", cursor: "not-a-cursor", token: token);
+        Assert.True(invalidCursor.IsLeft);
+        invalidCursor.IfLeft(f => Assert.Equal(Failure.BadRequest, f));
+        var mismatchedCursor = await service.SearchAsync(
+            author, "differenttoken", cursor: first.NextCursor, token: token);
+        Assert.True(mismatchedCursor.IsLeft);
+        mismatchedCursor.IfLeft(f => Assert.Equal(Failure.BadRequest, f));
+    }
+
+    [Fact]
+    public void TestSearchLimits_DefaultIsSoftTwentyWithHigherHardLimit()
+    {
+        var options = new SearchOptions();
+        Assert.Equal(20, options.DefaultLimit);
+        Assert.True(options.MaxLimit > options.DefaultLimit);
     }
 
     [Fact]
@@ -172,9 +237,10 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
     }
 
     private static async Task<PostSearchResponse> SearchAsync(
-        PostSearchService service, ClaimsPrincipal user, string query, CancellationToken token)
+        PostSearchService service, ClaimsPrincipal user, string query, CancellationToken token,
+        int limit = 0, string? cursor = null)
     {
-        var result = await service.SearchAsync(user, query, token: token);
+        var result = await service.SearchAsync(user, query, limit, cursor, token);
         return result.Match(
             response => response,
             failure => throw new InvalidOperationException($"search failed: {failure}"));

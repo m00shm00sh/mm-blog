@@ -90,6 +90,7 @@ internal static class ContentResults
         Failure.NotPermitted => "forbidden",
         Failure.Conflict => "conflict",
         Failure.TooLong => "bad_request",
+        Failure.BadRequest => "bad_request",
         _ => "error"
     };
 }

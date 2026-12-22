@@ -14,6 +14,8 @@ internal enum Failure
     TooLong,
     /// cannot find matching handler
     NoHandler,
+    /// request parameters were malformed or invalid
+    BadRequest,
 }
 
 internal static class FailureExtensions
@@ -41,7 +43,7 @@ internal static class FailureExtensions
                     TypedResults.Forbid(),
                 Failure.Conflict =>
                     TypedResults.Conflict(),
-                Failure.TooLong =>
+                Failure.TooLong or Failure.BadRequest =>
                     // a Results.UnprocessableEntity would also do here since it's a validation failure
                     TypedResults.BadRequest(),
                 Failure.NoHandler =>

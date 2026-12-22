@@ -1,3 +1,6 @@
+using NpgsqlTypes;
+using Pgvector;
+
 namespace CsSsg.Src.Db;
 
 /// <summary>
@@ -15,6 +18,10 @@ public class PostSearchDocument
     public string Contents { get; set; } = null!;
 
     public string? EmbeddingModel { get; set; }
+
+    public NpgsqlTsVector SearchTsv { get; set; } = null!;
+
+    public Vector? Embedding { get; set; }
 
     public DateTime? EmbeddedAt { get; set; }
 

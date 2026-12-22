@@ -20,7 +20,8 @@ internal sealed class PostSearchService(
     ILogger<PostSearchService> logger)
 {
     internal async Task<Either<Failure, PostSearchResponse>> SearchAsync(
-        ClaimsPrincipal? user, string? query, int limit = 0, int offset = 0, CancellationToken token = default)
+        ClaimsPrincipal? user, string? query, int limit = 0, string? cursor = null,
+        CancellationToken token = default)
     {
         using var operation = ContentOperation.Start(metrics, "post", "search");
         var opts = options.Value;
@@ -32,7 +33,6 @@ internal sealed class PostSearchService(
             return operation.Track(Either<Failure, PostSearchResponse>.Left(Failure.TooLong));
 
         var effectiveLimit = limit <= 0 ? opts.DefaultLimit : Math.Min(limit, opts.MaxLimit);
-        var effectiveOffset = Math.Max(0, offset);
 
         float[]? queryEmbedding = null;
         string? embeddingModel = null;
@@ -71,10 +71,24 @@ internal sealed class PostSearchService(
             }
         }
 
-        var results = await db.SearchContentAsync(
+        var fingerprint = PostSearchCursorCodec.BuildFingerprint(normalizedQuery, opts, embeddingModel);
+        PostSearchCursor? position = null;
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            if (!PostSearchCursorCodec.TryDecode(cursor, fingerprint, out var decoded))
+            {
+                return operation.Track(Either<Failure, PostSearchResponse>.Left(Failure.BadRequest));
+            }
+            position = decoded;
+        }
+
+        var page = await db.SearchContentAsync(
             user, normalizedQuery, queryEmbedding, embeddingModel, opts,
-            effectiveLimit, effectiveOffset, token);
+            effectiveLimit, position, token);
+        var nextCursor = page.NextCursor is { } next
+            ? PostSearchCursorCodec.Encode(next, fingerprint)
+            : null;
         operation.SetResult("success");
-        return new PostSearchResponse(normalizedQuery, results, queryEmbedding is not null);
+        return new PostSearchResponse(normalizedQuery, page.Results, queryEmbedding is not null, nextCursor);
     }
 }
