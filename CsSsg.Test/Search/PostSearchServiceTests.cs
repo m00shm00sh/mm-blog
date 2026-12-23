@@ -13,14 +13,9 @@ using CsSsg.Test.SharedTypes;
 
 namespace CsSsg.Test.Search;
 
-public class PostSearchServiceTests : IClassFixture<PostgresFixture>
+public class PostSearchServiceTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
-    private readonly Func<AppDbContext> _contextFactory;
-
-    public PostSearchServiceTests(PostgresFixture fixture)
-    {
-        _contextFactory = fixture.CreateContext;
-    }
+    private readonly Func<AppDbContext> _contextFactory = fixture.CreateContext;
 
     [Fact]
     public async Task TestLexicalSearch_RespectsVisibilityAndUpdatesOnNewRevision()
@@ -51,8 +46,8 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
 
         var authorResults = await SearchAsync(service, author, "quantum", token);
         Assert.Equal(
-            new[] { publicSlug, privateSlug, taggedSlug }.OrderBy(s => s),
-            authorResults.Results.Select(r => r.Slug).OrderBy(s => s));
+            new[] { publicSlug, privateSlug, taggedSlug }.OrderBy(s => s, StringComparer.Ordinal),
+            authorResults.Results.Select(r => r.Slug).OrderBy(s => s, StringComparer.Ordinal));
 
         var tagReaderResults = await SearchAsync(service, tagReader, "quantum", token);
         Assert.Equal([publicSlug, taggedSlug], tagReaderResults.Results.Select(r => r.Slug));
@@ -67,6 +62,62 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
         Assert.Empty(oldSearch.Results);
         var newSearch = await SearchAsync(service, author, "thermal", token);
         Assert.Equal([publicSlug], newSearch.Results.Select(r => r.Slug));
+    }
+
+    [Fact]
+    public async Task TestSearch_RanksTitleMatchAboveBodyMatchAndReturnsMetadata()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var db = _contextFactory();
+        var email = $"rank-{Guid.NewGuid():N}@test";
+        var authorId = await CreateUserAsync(db, email, token);
+        var term = $"rank{Guid.NewGuid():N}";
+        var bodySlug = await CreatePostAsync(db, authorId,
+            "Body match", $"{term} appears in body", "public", token);
+        var titleSlug = await CreatePostAsync(db, authorId,
+            $"{term} appears in title", "unrelated body", "public", token);
+        var service = CreateService(db, Options.Create(new SearchOptions()),
+            new KeywordEmbeddingGenerator());
+
+        var response = await SearchAsync(service, null, term, token);
+        Assert.Equal([titleSlug, bodySlug], response.Results.Select(r => r.Slug));
+        var top = response.Results[0];
+        Assert.Multiple(
+            () => Assert.Equal($"{term} appears in title", top.Title),
+            () => Assert.Equal(email, top.AuthorHandle),
+            () => Assert.Equal(2, top.RevisionCount),
+            () => Assert.Contains("public", top.Tags),
+            () => Assert.True(top.Score > 0));
+    }
+
+    [Fact]
+    public async Task TestSearch_ReflectsTagChangesAndPostDeletion()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var db = _contextFactory();
+        var authorId = await CreateUserAsync(db, $"visibility-{Guid.NewGuid():N}@test", token);
+        var author = CreatePrincipal(authorId);
+        var term = $"visibility{Guid.NewGuid():N}";
+        var slug = await CreatePostAsync(db, authorId, $"Visibility {term}", "body", null, token);
+        var service = CreateService(db, Options.Create(new SearchOptions()),
+            new KeywordEmbeddingGenerator());
+
+        Assert.Empty((await SearchAsync(service, null, term, token)).Results);
+        var postId = await db.Posts.AsNoTracking()
+            .Where(p => p.Slug == slug)
+            .Select(p => p.Id)
+            .SingleAsync(token);
+        await db.Database.ExecuteSqlAsync(
+            $"INSERT INTO post_tags (post_id, tag) VALUES ({postId}, 'public')", token);
+        Assert.Equal([slug], (await SearchAsync(service, null, term, token)).Results.Select(r => r.Slug));
+
+        await db.Database.ExecuteSqlAsync(
+            $"DELETE FROM post_tags WHERE post_id = {postId} AND tag = 'public'", token);
+        Assert.Empty((await SearchAsync(service, null, term, token)).Results);
+        Assert.Equal([slug], (await SearchAsync(service, author, term, token)).Results.Select(r => r.Slug));
+
+        await db.Database.ExecuteSqlAsync($"DELETE FROM posts WHERE id = {postId}", token);
+        Assert.Empty((await SearchAsync(service, author, term, token)).Results);
     }
 
     [Fact]
@@ -162,7 +213,9 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
             .Select(r => r.Slug)
             .ToList();
         Assert.Equal(5, pagedSlugs.Distinct().Count());
-        Assert.Equal(created.OrderBy(s => s), pagedSlugs.OrderBy(s => s));
+        Assert.Equal(
+            created.OrderBy(s => s, StringComparer.Ordinal),
+            pagedSlugs.OrderBy(s => s, StringComparer.Ordinal));
 
         var hardLimited = await SearchAsync(service, author, "paginationtoken", token, limit: 100);
         Assert.Equal(3, hardLimited.Results.Count);
@@ -237,7 +290,7 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
     }
 
     private static async Task<PostSearchResponse> SearchAsync(
-        PostSearchService service, ClaimsPrincipal user, string query, CancellationToken token,
+        PostSearchService service, ClaimsPrincipal? user, string query, CancellationToken token,
         int limit = 0, string? cursor = null)
     {
         var result = await service.SearchAsync(user, query, limit, cursor, token);
@@ -259,11 +312,11 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
 
     private static ClaimsPrincipal CreatePrincipal(Guid userId, params string[] searchTags)
     {
-        var claims = new List<Claim>
-        {
-            new(AuthenticationExtensions.UID_CLAIM_NAME, userId.ToString())
-        };
-        claims.AddRange(searchTags.Select(tag => new Claim("search", tag)));
+        List<Claim> claims =
+        [
+            new(AuthenticationExtensions.UID_CLAIM_NAME, userId.ToString()),
+            .. searchTags.Select(tag => new Claim("search", tag))
+        ];
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "test"));
     }
 

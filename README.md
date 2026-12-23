@@ -122,8 +122,8 @@
 - Embeddings are pluggable via `IEmbeddingGenerator` and disabled by default. `Search:Embeddings:Provider`
   supports the built-in deterministic `hashing` provider for development; replace the DI registration for a
   semantic provider. JSON search is available at `GET /api/v1/search`; HTML search is at `GET /search` with a
-  search bar in the post layout. See [docs/search.md](docs/search.md) for configuration, backfill, and extension
-  setup.
+  search bar in the post layout; bulk search is at `POST /api/v1/bulk/blog/search`. See
+  [docs/search.md](docs/search.md) for configuration, backfill, and extension setup.
 
 ## TODO:
 - implement non-static functionality for static content (media, styling, etc)

@@ -63,7 +63,11 @@ Search supports keyset (cursor) pagination only:
   `from` cursors or limits/query validation failures return `400`.
 - HTML: `GET /search?q=<query>&limit=<n>&from=<token>`. The post layout includes a search form; results
   link to `/blog/{slug}` and expose a `Next page` link derived from the opaque cursor.
-- Both interfaces use the shared `ViewPosts` rate-limit bucket and the same search-access filter as listing.
+- Bulk JSON: `POST /api/v1/bulk/blog/search` accepts standard bulk items with `{ "query", "limit", "from" }`
+  input and returns a search response per item. It currently uses the `view-posts` item bucket and route
+  admission budget until dedicated bulk-search buckets are added in #115.
+- Both single interfaces use the shared `ViewPosts` rate-limit bucket and the same search-access filter as
+  listing.
 
 ## Configuration
 

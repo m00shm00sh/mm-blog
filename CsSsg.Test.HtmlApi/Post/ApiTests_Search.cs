@@ -1,13 +1,64 @@
 using System.Net;
-using CsSsg.Src.Post;
 using CsSsg.Test.HtmlApi.Http;
 using static CsSsg.Src.Post.IManageCommand;
-using static CsSsg.Test.HtmlApi.Http.RequestUtils;
 
 namespace CsSsg.Test.HtmlApi.Post;
 
 public partial class ApiTests
 {
+    [Fact]
+    public async Task TestHtmlSearch_ReturnsProperSubsetOfCreatedPosts()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (user, session) = await _nextSignedUpUserAsync();
+        var term = $"htmlsubset{_nextPostId}";
+        var matchingTitle = await _createSearchablePostAsync(
+            session, $"Alpha {term}", "unrelated body", token);
+        var matchingBody = await _createSearchablePostAsync(
+            session, "Second post", $"body contains {term} here", token);
+        var nonMatching = new List<string>
+        {
+            await _createSearchablePostAsync(session, "Third post", "no match here", token),
+            await _createSearchablePostAsync(session, "Fourth post", "also unrelated", token),
+            await _createSearchablePostAsync(session, "Fifth post", "still unrelated", token)
+        };
+
+        var doc = await _getHtmlAsync($"/search?q={Uri.EscapeDataString(term)}", session);
+        var hrefs = doc.DocumentNode.SelectNodes("//ul[@id='search-results']//a")
+            ?.Select(node => node.GetAttributeValue("href", ""))
+            .ToList() ?? [];
+        Assert.Equal(
+            new[] { $"/blog/{matchingTitle}", $"/blog/{matchingBody}" }
+                .OrderBy(s => s, StringComparer.Ordinal),
+            hrefs.OrderBy(s => s, StringComparer.Ordinal));
+        Assert.DoesNotContain(hrefs, href => nonMatching.Any(slug => href == $"/blog/{slug}"));
+        var topNode = doc.DocumentNode.SelectSingleNode(
+            $"//ul[@id='search-results']//a[@href='/blog/{matchingTitle}']/..");
+        Assert.NotNull(topNode);
+        Assert.Contains($"Alpha {term}", topNode.InnerText);
+        Assert.Contains($"Author: {user.Email}", topNode.InnerText);
+        Assert.Null(doc.DocumentNode.SelectSingleNode("//a[normalize-space(.)='Next page']"));
+    }
+
+    [Fact]
+    public async Task TestHtmlSearch_ReflectsVisibilityChange()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, session) = await _nextSignedUpUserAsync();
+        var term = $"htmlvisibility{_nextPostId}";
+        var slug = await _createSearchablePostAsync(session, $"Visibility {term}", "body", token);
+
+        var beforeDoc = await _getHtmlAsync($"/search?q={Uri.EscapeDataString(term)}");
+        Assert.Null(beforeDoc.DocumentNode.SelectSingleNode("//ul[@id='search-results']"));
+        await _setVisibilityAsync(session, slug, PostVisibility.Public);
+        var afterDoc = await _getHtmlAsync($"/search?q={Uri.EscapeDataString(term)}");
+        Assert.NotNull(afterDoc.DocumentNode.SelectSingleNode(
+            $"//ul[@id='search-results']//a[@href='/blog/{slug}']"));
+        await _setVisibilityAsync(session, slug, PostVisibility.Tags);
+        var resetDoc = await _getHtmlAsync($"/search?q={Uri.EscapeDataString(term)}");
+        Assert.Null(resetDoc.DocumentNode.SelectSingleNode("//ul[@id='search-results']"));
+    }
+
     [Fact]
     public async Task TestHtmlSearch_ShowsSearchBarAndRespectsVisibility()
     {

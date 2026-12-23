@@ -9,14 +9,9 @@ using CsSsg.Test.Fixtures;
 
 namespace CsSsg.Test.Search;
 
-public class PostSearchEmbeddingProcessorTests : IClassFixture<PostgresFixture>
+public class PostSearchEmbeddingProcessorTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
-    private readonly Func<AppDbContext> _contextFactory;
-
-    public PostSearchEmbeddingProcessorTests(PostgresFixture fixture)
-    {
-        _contextFactory = fixture.CreateContext;
-    }
+    private readonly Func<AppDbContext> _contextFactory = fixture.CreateContext;
 
     [Fact]
     public async Task TestProcessor_RetriesFailuresReembedsAndDrainsBatches()
@@ -24,8 +19,9 @@ public class PostSearchEmbeddingProcessorTests : IClassFixture<PostgresFixture>
         var token = TestContext.Current.CancellationToken;
         await using var db = _contextFactory();
         var authorId = Guid.CreateVersion7();
+        var email = $"{authorId:N}@test";
         await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO users (id, email) VALUES ({authorId}, {$"{authorId:N}@test"})", token);
+            $"INSERT INTO users (id, email) VALUES ({authorId}, {email})", token);
         var firstPost = await CreatePostAsync(db, authorId, "Retry me", "initial body", token);
         await CreatePostAsync(db, authorId, "Second post", "more text", token);
         await CreatePostAsync(db, authorId, "Third post", "even more text", token);

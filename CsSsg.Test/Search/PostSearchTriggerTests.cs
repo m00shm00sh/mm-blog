@@ -7,14 +7,9 @@ using CsSsg.Test.Fixtures;
 
 namespace CsSsg.Test.Search;
 
-public class PostSearchTriggerTests : IClassFixture<PostgresFixture>
+public class PostSearchTriggerTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
-    private readonly Func<AppDbContext> _contextFactory;
-
-    public PostSearchTriggerTests(PostgresFixture fixture)
-    {
-        _contextFactory = fixture.CreateContext;
-    }
+    private readonly Func<AppDbContext> _contextFactory = fixture.CreateContext;
 
     [Fact]
     public async Task TestSearchDocument_SyncsRevisionEmbeddingAndCascade()
@@ -24,8 +19,9 @@ public class PostSearchTriggerTests : IClassFixture<PostgresFixture>
         var userId = Guid.CreateVersion7();
         var postId = Guid.CreateVersion7();
         var slug = $"trigger-search-{postId:N}";
+        var email = $"{userId:N}@test";
         await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO users (id, email) VALUES ({userId}, {$"{userId:N}@test"})", token);
+            $"INSERT INTO users (id, email) VALUES ({userId}, {email})", token);
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO posts (id, slug, author_id) VALUES ({postId}, {slug}, {userId})", token);
 
