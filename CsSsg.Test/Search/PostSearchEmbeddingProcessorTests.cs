@@ -39,6 +39,7 @@ public class PostSearchEmbeddingProcessorTests(PostgresFixture fixture) : IClass
         var processor = new PostSearchEmbeddingProcessor(
             db, generator, options, NullLogger<PostSearchEmbeddingProcessor>.Instance);
         Assert.Equal(0, await processor.ProcessPendingAsync(token));
+        Assert.All(generator.Kinds, kind => Assert.Equal(EmbeddingInputKind.Document, kind));
 
         var failed = await db.PostSearchDocuments.AsNoTracking()
             .SingleAsync(d => d.PostId == firstPost, token);
@@ -92,9 +93,12 @@ public class PostSearchEmbeddingProcessorTests(PostgresFixture fixture) : IClass
 
         public bool Throw { get; set; }
 
-        public Task<float[]> EmbedAsync(string text, CancellationToken token)
+        public List<EmbeddingInputKind> Kinds { get; } = [];
+
+        public Task<float[]> EmbedAsync(string text, EmbeddingInputKind kind, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
+            Kinds.Add(kind);
             if (Throw)
                 throw new InvalidOperationException("embedding failure");
             var vector = new float[Dimensions];

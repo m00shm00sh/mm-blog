@@ -39,7 +39,7 @@ internal sealed class PostSearchEmbeddingProcessor(
             var input = BuildInput(document.Title, document.Contents, opts.Embeddings.MaxInputCharacters);
             try
             {
-                var vector = await generator.EmbedAsync(input, token);
+                var vector = await generator.EmbedAsync(input, EmbeddingInputKind.Document, token);
                 if (!EmbeddingVectorLiteral.IsValid(vector, generator.Dimensions))
                     throw new InvalidOperationException("embedding generator returned an invalid vector");
                 if (await UpdateEmbeddingAsync(generator.ModelId, vector, document, token))

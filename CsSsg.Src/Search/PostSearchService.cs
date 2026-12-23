@@ -48,7 +48,8 @@ internal sealed class PostSearchService(
             {
                 try
                 {
-                    var vector = await embeddings.EmbedAsync(normalizedQuery, token);
+                    var vector = await embeddings.EmbedAsync(
+                        normalizedQuery, EmbeddingInputKind.Query, token);
                     if (EmbeddingVectorLiteral.IsValid(vector, SearchOptions.EmbeddingDimensions))
                     {
                         queryEmbedding = vector;

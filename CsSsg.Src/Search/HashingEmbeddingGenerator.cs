@@ -14,7 +14,7 @@ internal sealed class HashingEmbeddingGenerator(int dimensions) : IEmbeddingGene
         ? dimensions
         : throw new ArgumentOutOfRangeException(nameof(dimensions));
 
-    public Task<float[]> EmbedAsync(string text, CancellationToken token)
+    public Task<float[]> EmbedAsync(string text, EmbeddingInputKind kind, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var vector = new float[Dimensions];
@@ -38,7 +38,7 @@ internal sealed class HashingEmbeddingGenerator(int dimensions) : IEmbeddingGene
 
         foreach (var (term, count) in counts)
         {
-            var hash = Fnv1a_64(term);
+            var hash = Fnv_1a_64(term);
             var bucket = (int)(hash % (ulong)Dimensions);
             var sign = (hash & (1UL << 63)) == 0 ? 1f : -1f;
             vector[bucket] += sign * (1f + MathF.Log(count, 2f));
@@ -64,7 +64,7 @@ internal sealed class HashingEmbeddingGenerator(int dimensions) : IEmbeddingGene
             vector[i] *= inverseNorm;
     }
 
-    private static ulong Fnv1a_64(string value)
+    private static ulong Fnv_1a_64(string value)
     {
         const ulong offsetBasis = 14695981039346656037UL;
         const ulong prime = 1099511628211UL;

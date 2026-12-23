@@ -95,8 +95,14 @@ builder.Services.AddOptions<SearchOptions>()
         "Search candidate limit settings must be positive and ordered")
     .Validate(o => o.Embeddings.Dimensions == SearchOptions.EmbeddingDimensions,
         $"Search:Embeddings:Dimensions must be {SearchOptions.EmbeddingDimensions} to match the schema")
-    .Validate(o => !o.Embeddings.Enabled || o.Embeddings.Provider == EmbeddingOptions.ProviderHashing,
-        "Search:Embeddings:Enabled requires a registered provider; the built-in provider is 'hashing'")
+    .Validate(o => !o.Embeddings.Enabled
+        || o.Embeddings.Provider is EmbeddingOptions.ProviderHashing or EmbeddingOptions.ProviderBgeOnnx,
+        "Search:Embeddings:Enabled requires a registered provider ('hashing' or 'bge-onnx')")
+    .Validate(o => !o.Embeddings.Enabled
+        || o.Embeddings.Provider != EmbeddingOptions.ProviderBgeOnnx
+        || (!string.IsNullOrWhiteSpace(o.Embeddings.ModelPath)
+            && !string.IsNullOrWhiteSpace(o.Embeddings.TokenizerPath)),
+        "Search:Embeddings bge-onnx requires ModelPath and TokenizerPath")
     .Validate(o => o.Embeddings is { BatchSize: > 0, MaxInputCharacters: > 0 }
         && o.Embeddings.PollInterval > TimeSpan.Zero,
         "Search:Embeddings batch, input, and poll settings must be positive")
@@ -104,12 +110,19 @@ builder.Services.AddOptions<SearchOptions>()
 builder.Services.AddSingleton<IEmbeddingGenerator>(sp =>
 {
     var opts = sp.GetRequiredService<IOptions<SearchOptions>>().Value;
-    return opts.Embeddings is { Enabled: true, Provider: EmbeddingOptions.ProviderHashing }
-        ? new HashingEmbeddingGenerator(opts.Embeddings.Dimensions)
-        : new NullEmbeddingGenerator();
+    if (!opts.Embeddings.Enabled)
+        return new NullEmbeddingGenerator();
+    return opts.Embeddings.Provider switch
+    {
+        EmbeddingOptions.ProviderHashing => new HashingEmbeddingGenerator(opts.Embeddings.Dimensions),
+        EmbeddingOptions.ProviderBgeOnnx => new BgeOnnxEmbeddingGenerator(
+            opts.Embeddings.ModelPath, opts.Embeddings.TokenizerPath),
+        _ => new NullEmbeddingGenerator()
+    };
 });
 builder.Services.AddScoped<PostSearchService>();
 builder.Services.AddScoped<PostSearchEmbeddingProcessor>();
+builder.Services.AddScoped<PostSearchEmbeddingRehasher>();
 builder.Services.AddHostedService<PostSearchEmbeddingWorker>();
 // The cleaner is storage-handler agnostic, so it must not be gated on any particular storage backend. It
 // exits immediately when the resolver has no handlers, so registering it unconditionally is safe.

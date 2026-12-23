@@ -119,11 +119,12 @@
   cap; rows are filtered by the viewer's current `search` tag roles.
 - The current searchable revision is maintained automatically from `posts.latest_revision_id`; title/body
   changes clear the stored embedding so the background worker re-embeds it.
-- Embeddings are pluggable via `IEmbeddingGenerator` and disabled by default. `Search:Embeddings:Provider`
-  supports the built-in deterministic `hashing` provider for development; replace the DI registration for a
-  semantic provider. JSON search is available at `GET /api/v1/search`; HTML search is at `GET /search` with a
-  search bar in the post layout; bulk search is at `POST /api/v1/bulk/blog/search`. See
-  [docs/search.md](docs/search.md) for configuration, backfill, and extension setup.
+- Embeddings are pluggable via `IEmbeddingGenerator` and disabled by default. Built-in providers are the
+  deterministic `hashing` provider for development and `bge-onnx` (BAAI/bge-small-en-v1.5 on CPU via ONNX
+  Runtime with BERT tokenization); replace the DI registration for other providers. JSON search is available
+  at `GET /api/v1/search`; HTML search is at `GET /search` with a search bar in the post layout; bulk search
+  is at `POST /api/v1/bulk/blog/search`. See [docs/search.md](docs/search.md) for configuration, model files,
+  backfill, and extension setup.
 
 ## TODO:
 - implement non-static functionality for static content (media, styling, etc)

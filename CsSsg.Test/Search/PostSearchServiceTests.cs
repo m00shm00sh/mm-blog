@@ -163,6 +163,8 @@ public class PostSearchServiceTests(PostgresFixture fixture) : IClassFixture<Pos
         var vectorHit = await SearchAsync(service, author, "kitten", token);
         Assert.True(vectorHit.VectorUsed);
         Assert.Equal([animalSlug], vectorHit.Results.Select(r => r.Slug));
+        Assert.Contains(EmbeddingInputKind.Document, generator.Kinds);
+        Assert.Contains(EmbeddingInputKind.Query, generator.Kinds);
 
         var publicVectorHit = await SearchAsync(service, publicReader, "kitten", token);
         Assert.True(publicVectorHit.VectorUsed);
@@ -243,9 +245,12 @@ public class PostSearchServiceTests(PostgresFixture fixture) : IClassFixture<Pos
     public async Task TestHashingEmbeddingGenerator_ProducesDeterministicNormalizedVectors()
     {
         var generator = new HashingEmbeddingGenerator(SearchOptions.EmbeddingDimensions);
-        var first = await generator.EmbedAsync("cats purr quietly", TestContext.Current.CancellationToken);
-        var second = await generator.EmbedAsync("cats purr quietly", TestContext.Current.CancellationToken);
-        var different = await generator.EmbedAsync("sql indexes", TestContext.Current.CancellationToken);
+        var first = await generator.EmbedAsync("cats purr quietly", EmbeddingInputKind.Document,
+            TestContext.Current.CancellationToken);
+        var second = await generator.EmbedAsync("cats purr quietly", EmbeddingInputKind.Document,
+            TestContext.Current.CancellationToken);
+        var different = await generator.EmbedAsync("sql indexes", EmbeddingInputKind.Document,
+            TestContext.Current.CancellationToken);
         Assert.Equal(first, second);
         Assert.NotEqual(first, different);
         var norm = MathF.Sqrt(first.Sum(v => v * v));
@@ -277,7 +282,8 @@ public class PostSearchServiceTests(PostgresFixture fixture) : IClassFixture<Pos
             .SingleAsync(token);
         var document = await db.PostSearchDocuments.AsNoTracking()
             .SingleAsync(d => d.PostId == postId, token);
-        var vector = await generator.EmbedAsync(document.Title + "\n" + document.Contents, token);
+        var vector = await generator.EmbedAsync(
+            document.Title + "\n" + document.Contents, EmbeddingInputKind.Document, token);
         var literal = EmbeddingVectorLiteral.Format(vector);
         await db.Database.ExecuteSqlAsync(
             $"""
@@ -367,9 +373,12 @@ public class PostSearchServiceTests(PostgresFixture fixture) : IClassFixture<Pos
 
         public bool Throw { get; set; }
 
-        public Task<float[]> EmbedAsync(string text, CancellationToken token)
+        public List<EmbeddingInputKind> Kinds { get; } = [];
+
+        public Task<float[]> EmbedAsync(string text, EmbeddingInputKind kind, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
+            Kinds.Add(kind);
             if (Throw)
                 throw new InvalidOperationException("embedding failure");
             var vector = new float[Dimensions];

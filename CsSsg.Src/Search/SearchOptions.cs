@@ -42,6 +42,7 @@ public sealed class EmbeddingOptions
 {
     private const string ProviderNone = "none";
     public const string ProviderHashing = "hashing";
+    public const string ProviderBgeOnnx = "bge-onnx";
 
     public bool Enabled { get; set; }
 
@@ -51,6 +52,12 @@ public sealed class EmbeddingOptions
     public int Dimensions { get; set; } = SearchOptions.EmbeddingDimensions;
 
     public int MaxInputCharacters { get; set; } = 8000;
+
+    /// <summary>Path to the BGE ONNX model used by the bge-onnx provider.</summary>
+    public string ModelPath { get; set; } = string.Empty;
+
+    /// <summary>Path to the BERT WordPiece vocabulary file used by the bge-onnx provider.</summary>
+    public string TokenizerPath { get; set; } = string.Empty;
 
     public int BatchSize { get; set; } = 16;
 
