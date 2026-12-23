@@ -19,7 +19,7 @@ public class PostgresFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Container = new PostgreSqlBuilder("postgres:18")
+        Container = new PostgreSqlBuilder("pgvector/pgvector:pg18")
             .WithDatabase("md_blog")
             .Build();
         await Container.StartAsync();

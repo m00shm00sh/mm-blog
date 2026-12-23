@@ -46,6 +46,7 @@ names:
 | `POST /api/v1/bulk/blog/fetch` | `slug`, `revision`? | `include_revisions`? | content, revisions? |
 | `POST /api/v1/bulk/blog/delete` | `{ "slug": "..." }` | none | none |
 | `POST /api/v1/bulk/blog/list` | none | listing filters | entries |
+| `POST /api/v1/bulk/blog/search` | none | `query`, `limit`?, `from`? | search response |
 | `POST /api/v1/bulk/blog/rename` | `{ "slug": "..." }` | `{ "rename_to": "..." }` | `{ "slug": "..." }` |
 | `POST /api/v1/bulk/blog/tags` | `{ "slug": "..." }` | `IManageCommand.SetTags` | none |
 | `POST /api/v1/bulk/blog/chauthor` | `{ "slug": "..." }` | `IManageCommand.SetAuthor` | none |
@@ -67,6 +68,10 @@ Notes:
 - `list` items with an explicit `user` preserve the single listing's rules: normal callers see their own or
   public entries; `admin-content` may list another user's entries where the single route allows it. Media
   listing for another user remains `admin-content` only.
+- `search` items reuse the single-search query semantics (`query`, `limit`, `from`) and return the same
+  response data per item; each item is independent and failures use the standard per-item error envelope.
+  Until dedicated bulk-search buckets are introduced in the follow-up issue, bulk search uses the existing
+  `view-posts` item bucket and route admission budget.
 - `upsert` is keyed by `target.slug`: update when that slug exists (requiring update permission), otherwise
   create with that slug (requiring create permission). Duplicate-slug resolution still follows the existing
   database trigger; the resulting slug is returned in `data.slug`. An existing item is never silently

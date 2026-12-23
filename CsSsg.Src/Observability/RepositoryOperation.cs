@@ -78,6 +78,7 @@ internal sealed class RepositoryOperation : IDisposable
         Failure.Conflict => "conflict",
         Failure.TooLong => "too_long",
         Failure.NoHandler => "no_handler",
+        Failure.BadRequest => "bad_request",
         _ => "failure"
     };
 }

@@ -1,13 +1,12 @@
 using System.Globalization;
 using System.Security.Claims;
-using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 
 using CsSsg.Src.Auth;
 using CsSsg.Src.Bulk;
 using CsSsg.Src.Db;
 using CsSsg.Src.Filters;
 using CsSsg.Src.RateLimiting;
+using CsSsg.Src.Search;
 using CsSsg.Src.SharedTypes;
 using CsSsg.Src.User;
 using static CsSsg.Src.Post.RepositorySupport;
@@ -18,6 +17,8 @@ public sealed record BulkBlogFetchInput(bool IncludeRevisions = false);
 
 public sealed record BulkBlogListInput(string? User = null, int Limit = 10, string? BeforeOrAt = null,
     string[]? Xtags = null);
+
+public sealed record BulkBlogSearchInput(string? Query = null, int Limit = 0, string? From = null);
 
 internal partial class RoutingImpl
 {
@@ -76,6 +77,17 @@ internal partial class RoutingImpl
         apiGroup.MapPost("/bulk/blog/list", BulkBlogListAsync)
             .UseApiKeyAuthentication()
             .AddBulkApi("POST /api/v1/bulk/blog/list", RateLimitBuckets.ViewPosts, 10, 300, 60)
+            .Produces<BulkResponse>()
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
+            .Produces(StatusCodes.Status429TooManyRequests);
+
+        // Uses the shared view-posts item bucket until dedicated bulk-search buckets are added in #115.
+        apiGroup.MapPost("/bulk/blog/search", BulkBlogSearchAsync)
+            .UseApiKeyAuthentication()
+            .AddBulkApi("POST /api/v1/bulk/blog/search", RateLimitBuckets.ViewPosts, 10, 300, 60)
             .Produces<BulkResponse>()
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
@@ -289,6 +301,20 @@ internal partial class RoutingImpl
             var listing = await DoGetAllAvailableBlogEntriesAsync(listingAuth, flags, Math.Max(1, input.Limit),
                 date, repo, token, xtags);
             return BulkResults.Success(index, item.Id, StatusCodes.Status200OK, listing);
+        });
+    }
+
+    private static async Task<BulkResponse> BulkBlogSearchAsync(HttpContext http,
+        BulkRequest<BulkItem<BulkBlogSearchInput?>> request, ClaimsPrincipal auth, PostSearchService search,
+        CancellationToken token)
+    {
+        return await BulkApiExecutor.RunAsync(http, request.Items!, item => item.Id, async (index, item) =>
+        {
+            var input = item.Input ?? new BulkBlogSearchInput();
+            var result = await search.SearchAsync(auth, input.Query, input.Limit, input.From, token);
+            return result.Match(
+                response => BulkResults.Success(index, item.Id, StatusCodes.Status200OK, response),
+                failure => BulkResults.FromFailure(index, item.Id, failure));
         });
     }
 

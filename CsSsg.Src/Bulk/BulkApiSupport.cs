@@ -110,6 +110,7 @@ internal static class BulkResults
             Failure.NotPermitted => (StatusCodes.Status403Forbidden, "not_permitted", "not permitted"),
             Failure.Conflict => (StatusCodes.Status409Conflict, "conflict", "conflict"),
             Failure.TooLong => (StatusCodes.Status400BadRequest, "too_long", "content too long"),
+            Failure.BadRequest => (StatusCodes.Status400BadRequest, "bad_request", "invalid request"),
             Failure.NoHandler => (StatusCodes.Status503ServiceUnavailable, "no_handler",
                 "storage handler unavailable"),
             _ => (StatusCodes.Status400BadRequest, "invalid", "invalid request")

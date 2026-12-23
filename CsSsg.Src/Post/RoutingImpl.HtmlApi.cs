@@ -63,6 +63,7 @@ internal partial class RoutingImpl
             .AddIfModifiedSinceFilter(variesByAuthentication: true);
 
         AddBlogHtmlCommentRoutes(app);
+        AddBlogSearchHtmlRoute(app);
 
         app.MapGet(BLOG_PREFIX + NAME_SLUG + EDIT_SUFFIX, GetBlogEntryEditorForNameAsync)
             .UseCookieAuthentication()

@@ -2,7 +2,8 @@
 
 ## Requirements:
 - .NET 10
-- PostgreSQL 18+ (server-side UUIDv7 support for slug conflict resolution)
+- PostgreSQL 18+ with the `pgvector` extension (server-side UUIDv7 support for slug conflict resolution;
+  hybrid post search uses the `vector` type from migration `0023_AddPostSearch.sql`)
 
 ## Usage:
 - Apply migration(s) in CsSsg.Src/Sql/Postgres/*
@@ -110,6 +111,20 @@
   scheme (`https://`). OTLP is disabled by default and requires no collector for local startup or tests.
 - See [docs/observability.md](docs/observability.md) for metric names/tags, cardinality budgets, redaction
   rules, retention/access guidance, and the operational runbook.
+
+## Search:
+- Post search uses EF Core queries over `post_search_documents`: weighted English full-text `tsvector` search
+  over `(title, contents)` plus `pgvector` cosine similarity, fused with reciprocal rank fusion after the
+  candidate queries return. Results use keyset pagination with a default page limit of 20 and a higher hard
+  cap; rows are filtered by the viewer's current `search` tag roles.
+- The current searchable revision is maintained automatically from `posts.latest_revision_id`; title/body
+  changes clear the stored embedding so the background worker re-embeds it.
+- Embeddings are pluggable via `IEmbeddingGenerator` and disabled by default. Built-in providers are the
+  deterministic `hashing` provider for development and `bge-onnx` (BAAI/bge-small-en-v1.5 on CPU via ONNX
+  Runtime with BERT tokenization); replace the DI registration for other providers. JSON search is available
+  at `GET /api/v1/search`; HTML search is at `GET /search` with a search bar in the post layout; bulk search
+  is at `POST /api/v1/bulk/blog/search`. See [docs/search.md](docs/search.md) for configuration, model files,
+  backfill, and extension setup.
 
 ## TODO:
 - implement non-static functionality for static content (media, styling, etc)

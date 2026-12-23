@@ -48,6 +48,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<ApiKeyPermitRevocation> ApiKeyPermitRevocations { get; set; }
 
+    public virtual DbSet<PostSearchDocument> PostSearchDocuments { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder
@@ -63,5 +65,6 @@ public partial class AppDbContext : DbContext
         ConfigureCommentModel(modelBuilder);
         ConfigureUserModel(modelBuilder);
         ConfigureApiKeyModel(modelBuilder);
+        ConfigureSearchModel(modelBuilder);
     }
 }

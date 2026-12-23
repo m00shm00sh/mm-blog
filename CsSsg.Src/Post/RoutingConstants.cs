@@ -10,6 +10,7 @@ namespace CsSsg.Src.Post;
 internal static class RoutingConstants
 {
     internal const string BLOG_PREFIX = "/blog";
+    internal const string SEARCH_PATH = "/search";
     internal const string NEW_SLUG = ContentRouteSuffixes.NewSlug;
 
     private const string RX_SLUG_WITH_OPT_UUID = @"^\w+(-\w+)*(\.[0-9a-f]{{32}})?$";

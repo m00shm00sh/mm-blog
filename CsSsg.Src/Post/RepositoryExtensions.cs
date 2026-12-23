@@ -101,11 +101,8 @@ internal static partial class RepositoryExtensions
         public async Task<List<Entry>> GetAvailableContentAsync(ClaimsPrincipal? user, ListingFilter flags,
             ICollection<string> filterTags, DateTimeOffset beforeOrAt, int limit, CancellationToken token)
         {
-            if (!user.TryGetUidAndSave(out var userId))
-            {
-                user = AuthenticationExtensions.NullUser;
-                userId = Guid.Empty;
-            }
+            var access = user.ResolveSearchAccess();
+            var userId = access.UserId;
             if (userId == Guid.Empty)
                 flags |= ListingFilter.Tags;
             var userOnly = (flags & ListingFilter.UserOnly) == ListingFilter.UserOnly;
@@ -116,55 +113,41 @@ internal static partial class RepositoryExtensions
 
             IReadOnlyList<IRevisionWithAuthor> emptyRevisions = [];
 
-            var searchGroups = user.GetRoles(RoleNamespace.Search).ToList();
-            var writeGroups = user.GetRoles(RoleNamespace.Edit).ToList();
+            var writeGroups = access.Viewer.GetRoles(RoleNamespace.Edit).ToList();
 
-            var tagsTable = ctx.PostTags.AsNoTracking();
             var postsTable = ctx.Posts.AsNoTracking();
+            string[] filterTagArray = [.. filterTags];
 
             IQueryable<Db.Post> postsQuery;
-
-            if (tagsOnly || filterTags.Count == 0)
+            if (tagsOnly || filterTagArray.Length == 0)
             {
-                var findPostsByTagQuery = tagsTable
-                    .Where(t => searchGroups.Contains(t.Tag))
-                    .Select(t => t.PostId);
-
-                if (filterTags.Count > 0)
-                    findPostsByTagQuery = findPostsByTagQuery
-                        .Intersect(tagsTable
-                            .Where(t => filterTags.Contains(t.Tag))
-                            .Select(t => t.PostId));
-
-                if (userOnly)
-                    postsQuery = postsTable
-                        .Where(p =>
-                            p.AuthorId == userId
-                            && (!tagsOnly || findPostsByTagQuery.Contains(p.Id))
-                        );
-                else if (filterTags.Count == 0)
-                    postsQuery = postsTable
-                        .Where(p =>
-                            p.AuthorId == userId
-                            || findPostsByTagQuery.Contains(p.Id)
-                        );
+                if (filterTagArray.Length > 0)
+                {
+                    var filtered = postsTable
+                        .WhereHasAnyTag(access.SearchTags)
+                        .WhereHasAnyTag(filterTagArray);
+                    postsQuery = userOnly
+                        ? filtered.Where(p => p.AuthorId == userId)
+                        : filtered;
+                }
+                else if (userOnly)
+                {
+                    postsQuery = tagsOnly
+                        ? postsTable.WhereHasAnyTag(access.SearchTags).Where(p => p.AuthorId == userId)
+                        : postsTable.Where(p => p.AuthorId == userId);
+                }
                 else
-                    postsQuery = postsTable
-                        .Where(p => findPostsByTagQuery.Contains(p.Id));
+                {
+                    postsQuery = tagsOnly
+                        ? postsTable.WhereHasAnyTag(access.SearchTags)
+                        : postsTable.WhereAccessibleBy(access);
+                }
             }
             else // case (!tags && filter) means the filter intersects the "traditional" query
             {
-                var findPostsByUserTagQuery = tagsTable
-                    .Where(t => searchGroups.Contains(t.Tag))
-                    .Select(t => t.PostId);
-                var findPostsByFilterTagQuery = tagsTable
-                    .Where(t => filterTags.Contains(t.Tag))
-                    .Select(t => t.PostId);
                 postsQuery = postsTable
-                    .Where(p =>
-                        (p.AuthorId == userId || findPostsByUserTagQuery.Contains(p.Id))
-                        && findPostsByFilterTagQuery.Contains(p.Id)
-                    );
+                    .WhereAccessibleBy(access)
+                    .WhereHasAnyTag(filterTagArray);
             }
 
             postsQuery = postsQuery

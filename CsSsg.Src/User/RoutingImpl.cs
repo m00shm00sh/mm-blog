@@ -124,7 +124,7 @@ internal partial class RoutingImpl(IPasswordHasher passwordSvc, IFusionCache cac
                 TypedResults.Redirect(Post.RoutingConstants.BLOG_PREFIX),
             Failure.NotPermitted =>
                 TypedResults.Forbid(),
-            Failure.NotFound or Failure.Conflict or Failure.TooLong =>
+            Failure.NotFound or Failure.Conflict or Failure.TooLong or Failure.BadRequest =>
                 TypedResults.BadRequest(),
             _ => throw new ArgumentOutOfRangeException(null, "unexpected failure code")
         };

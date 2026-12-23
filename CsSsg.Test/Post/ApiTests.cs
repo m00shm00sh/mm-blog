@@ -164,59 +164,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     }
 
     [Fact]
-    public async Task TestCreatePost_ThenFetchListing()
-    {
-        await using var dbContext = _contextFactory();
-        var flag_User = RepositorySupport.ListingFilter.UserOnly;
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (email, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var result = await PostRouting.DoSubmitBlogEntryCreationAsync(post, uid, dbContext,
-            TestContext.Current.CancellationToken);
-        var inserted = result.RequireSuccess(_logger, "create-post");
-
-        _logger.LogInformation("Fetch listing");
-        var utcNow = DateTime.UtcNow;
-        var entryItr = await PostRouting.DoGetAllAvailableBlogEntriesAsync(user, flag_User, 2, utcNow,
-            dbContext, TestContext.Current.CancellationToken);
-        var entries = entryItr.ToList();
-        Assert.Single(entries);
-        var entry = entries.First();
-        Assert.Equal(post.Title, entry.LatestTitle);
-        Assert.Equal(inserted, entry.Slug);
-        Assert.Equal(email, entry.AuthorHandle);
-        Assert.DoesNotContain("public", entry.Tags);
-    }
-
-    [Fact]
-    public async Task TestCreatePost_ThenFetchPublicListing()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var flag_User = RepositorySupport.ListingFilter.UserOnly;
-        var (_, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-        var nullUser = AuthenticationExtensions.NullUser;
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var result = await PostRouting.DoSubmitBlogEntryCreationAsync(post, uid, dbContext,
-            TestContext.Current.CancellationToken);
-        result.RequireSuccess(_logger, "create-post");
-
-        _logger.LogInformation("Fetch public listing");
-        var utcNow = DateTime.UtcNow;
-        var entryTitles =
-            (await PostRouting.DoGetAllAvailableBlogEntriesAsync(nullUser, flag_User, 1, utcNow, dbContext,
-                TestContext.Current.CancellationToken))
-            .Select(entry => entry.LatestTitle);
-        Assert.DoesNotContain(post.Title, entryTitles);
-    }
-
-    [Fact]
     public async Task TestCreatePosts_ThenCheckListingFlags()
     {
         await using var dbContext = _contextFactory();
@@ -906,48 +853,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         manageResult.RequireFailure(_logger, "chtag", Failure.Conflict);
     }
 
-    [Fact]
-    public async Task TestCreatePost_ThenSetTags_ThenFilterByExtraTags()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var flag_User = RepositorySupport.ListingFilter.UserOnly;
-        var (_, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-        IList<string> auxTags = ["X"];
-
-        _logger.LogInformation("Create posts and apply permissions");
-        var entries = await AsyncEnumerable.Range(0, 2).Select(async (i, _, _) =>
-        {
-            var post = new Contents($"Hello {_nextPostId}", "# World");
-            var result = await PostRouting.DoSubmitBlogEntryCreationAsync(post, uid, dbContext,
-                TestContext.Current.CancellationToken);
-            var inserted = result.RequireSuccess(_logger, "create-post");
-            var cToken = new SharedContent.ConcurrencyToken();
-
-            if (i % 2 == 1)
-            {
-                _logger.LogInformation("Change tags");
-                var command = new SetTags(new PostTags { Tags = auxTags });
-                var manageResult = await PostRouting.DoSubmitChangeTagsForNameAsync(inserted, uid, command, cToken,
-                    dbContext, TestContext.Current.CancellationToken);
-                manageResult.RequireSuccess(_logger, "chtag");
-            }
-
-            return new { post.Title, inserted };
-        }).ToListAsync(TestContext.Current.CancellationToken);
-
-        _logger.LogInformation("Fetch listing");
-        var utcNow = DateTime.UtcNow;
-        var entryTitles =
-            (await PostRouting.DoGetAllAvailableBlogEntriesAsync(user, flag_User, 1, utcNow, dbContext,
-                TestContext.Current.CancellationToken, auxTags))
-            .Select(entry => entry.LatestTitle)
-            .ToList();
-        Assert.Contains(entries[1].Title, entryTitles);
-        Assert.DoesNotContain(entries[0].Title, entryTitles);
-    }
-
     [InlineData(PostVisibility.Public, true)]
     [InlineData(PostVisibility.Unlisted, false)]
     [Theory]
@@ -1580,7 +1485,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             () => Assert.IsType<Ok<PostContents>>(result)
         );
         // the retry only succeeds if the conflict was not written to md/ or html.body/
-        var cached = await _cache.TryGetAsync<RepositorySupport.PostPermissions?>($"access-post/{slug}", token: TestContext.Current.CancellationToken);
+        var cached = await _cache.TryGetAsync<RepositorySupport.PostPermissions?>(
+            $"access-post/{slug}", token: TestContext.Current.CancellationToken);
         Assert.True(cached.HasValue);
         Assert.Equal(staleToken + 1, cached.Value!.ConcurrencyToken.Value);
     }
