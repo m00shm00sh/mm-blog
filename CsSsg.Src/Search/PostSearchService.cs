@@ -85,7 +85,7 @@ internal sealed class PostSearchService(
         var page = await db.SearchContentAsync(
             user, normalizedQuery, queryEmbedding, embeddingModel, opts,
             effectiveLimit, position, token);
-        var nextCursor = page.NextCursor is { } next
+        var nextCursor = page.Next is { } next
             ? PostSearchCursorCodec.Encode(next, fingerprint)
             : null;
         operation.SetResult("success");

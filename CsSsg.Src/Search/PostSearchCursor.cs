@@ -9,7 +9,7 @@ namespace CsSsg.Src.Search;
 /// </summary>
 internal readonly record struct PostSearchCursor(double Score, Guid PostId);
 
-internal sealed record PostSearchPage(IReadOnlyList<PostSearchResult> Results, PostSearchCursor? NextCursor);
+internal sealed record PostSearchPage(IReadOnlyList<PostSearchResult> Results, PostSearchCursor? Next);
 
 internal static class PostSearchCursorCodec
 {

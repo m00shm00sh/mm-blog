@@ -99,6 +99,7 @@ internal partial class RoutingImpl
                 .AnnotateProducesFailure()
                 .Produces(StatusCodes.Status401Unauthorized);
 
+            AddBlogSearchJsonRoute(apiGroup);
             AddBlogBulkRoutes(apiGroup);
         }
 

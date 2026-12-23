@@ -20,5 +20,5 @@ public sealed record PostSearchResponse(
     string Query,
     IReadOnlyList<PostSearchResult> Results,
     bool VectorUsed,
-    string? NextCursor = null
+    string? Next = null
 );

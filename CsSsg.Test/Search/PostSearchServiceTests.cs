@@ -148,15 +148,15 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
 
         var first = await SearchAsync(service, author, "paginationtoken", token);
         Assert.Equal(2, first.Results.Count);
-        Assert.NotNull(first.NextCursor);
+        Assert.NotNull(first.Next);
         var second = await SearchAsync(service, author, "paginationtoken", token,
-            cursor: first.NextCursor);
+            cursor: first.Next);
         Assert.Equal(2, second.Results.Count);
-        Assert.NotNull(second.NextCursor);
+        Assert.NotNull(second.Next);
         var third = await SearchAsync(service, author, "paginationtoken", token,
-            cursor: second.NextCursor);
+            cursor: second.Next);
         Assert.Single(third.Results);
-        Assert.Null(third.NextCursor);
+        Assert.Null(third.Next);
 
         var pagedSlugs = first.Results.Concat(second.Results).Concat(third.Results)
             .Select(r => r.Slug)
@@ -166,14 +166,14 @@ public class PostSearchServiceTests : IClassFixture<PostgresFixture>
 
         var hardLimited = await SearchAsync(service, author, "paginationtoken", token, limit: 100);
         Assert.Equal(3, hardLimited.Results.Count);
-        Assert.NotNull(hardLimited.NextCursor);
+        Assert.NotNull(hardLimited.Next);
 
         var invalidCursor = await service.SearchAsync(
             author, "paginationtoken", cursor: "not-a-cursor", token: token);
         Assert.True(invalidCursor.IsLeft);
         invalidCursor.IfLeft(f => Assert.Equal(Failure.BadRequest, f));
         var mismatchedCursor = await service.SearchAsync(
-            author, "differenttoken", cursor: first.NextCursor, token: token);
+            author, "differenttoken", cursor: first.Next, token: token);
         Assert.True(mismatchedCursor.IsLeft);
         mismatchedCursor.IfLeft(f => Assert.Equal(Failure.BadRequest, f));
     }

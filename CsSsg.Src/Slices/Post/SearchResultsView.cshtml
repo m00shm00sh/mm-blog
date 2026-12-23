@@ -1,0 +1,55 @@
+@inherits RazorSlice<SearchResults>
+@implements IUsesLayout<_PostLayout, PostLayout>
+
+<article>
+    <h2>Search posts</h2>
+    @if (string.IsNullOrWhiteSpace(Model.Query))
+    {
+        <p>Enter a search query.</p>
+    }
+    else if (Model.Entries.Count == 0)
+    {
+        <p>No posts matched "@Model.Query".</p>
+    }
+    else
+    {
+        <ul id="search-results">
+            @foreach (var entry in Model.Entries)
+            {
+                <li>
+                    <section>
+                        <a href="@entry.Name">
+                            <h3>@entry.Title</h3>
+                        </a>
+                        <div>
+                            Revision count: @entry.RevisionCount
+                        </div>
+                        <div>
+                            Author: @entry.AuthorHandle
+                        </div>
+                        <div>
+                            Tags: @(string.Join(", ", entry.Tags))
+                        </div>
+                        <div>
+                            Last modified: @entry.LastModified.ToString("yyyy-MM-dd HH:mm:ss")
+                        </div>
+                    </section>
+                </li>
+            }
+        </ul>
+        @if (Model.NextPageUrl is not null)
+        {
+            <div>
+                <a href="@Model.NextPageUrl">Next page</a>
+            </div>
+        }
+    }
+</article>
+
+@functions
+{
+    public PostLayout LayoutModel => Model.Header with
+    {
+        Title = string.IsNullOrWhiteSpace(Model.Query) ? "Search" : $"Search: {Model.Query}"
+    };
+}

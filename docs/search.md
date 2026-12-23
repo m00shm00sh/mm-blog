@@ -44,7 +44,7 @@ candidate lists are fused in memory with reciprocal rank fusion.
 
 Search supports keyset (cursor) pagination only:
 
-- Results are ordered by fused score descending, then post id ascending; `NextCursor` encodes the last returned
+- Results are ordered by fused score descending, then post id ascending; `Next` encodes the last returned
   position as an opaque base64url token.
 - `limit` defaults to the soft limit `Search:DefaultLimit` (20). Requests above `Search:MaxLimit` (100) are
   clamped to the hard limit.
@@ -55,6 +55,15 @@ Search supports keyset (cursor) pagination only:
 - Pagination is bounded by the per-branch candidate window (`CandidateMultiplier`, `MinCandidateLimit`,
   `MaxCandidateLimit`). A page is returned with a next cursor only while the fused candidate set still has
   more rows; edits between pages can naturally shift ordering, as with any stateless ranked search.
+
+## Interfaces
+
+- JSON: `GET /api/v1/search?q=<query>&limit=<n>&from=<token>`. Accepts API-key or JWT authentication and
+  allows anonymous requests. Returns `query`, ranked `results`, `vector_used`, and optional `next`; invalid
+  `from` cursors or limits/query validation failures return `400`.
+- HTML: `GET /search?q=<query>&limit=<n>&from=<token>`. The post layout includes a search form; results
+  link to `/blog/{slug}` and expose a `Next page` link derived from the opaque cursor.
+- Both interfaces use the shared `ViewPosts` rate-limit bucket and the same search-access filter as listing.
 
 ## Configuration
 
