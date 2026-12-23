@@ -36,9 +36,14 @@ public sealed class RateLimitOptions
     public Dictionary<string, BucketLimitOptions> Buckets { get; set; } = DefaultBuckets();
 
     internal BucketLimitOptions For(string bucket)
-        => Buckets.TryGetValue(bucket, out var options)
+    {
+        if (bucket == RateLimitBuckets.BulkOperations)
+            throw new InvalidOperationException($"retired rate-limit bucket {bucket}");
+
+        return Buckets.TryGetValue(bucket, out var options)
             ? options
             : throw new InvalidOperationException($"missing rate-limit options for bucket {bucket}");
+    }
 
     internal static RateLimitOptions Load(IConfiguration configuration)
     {
@@ -57,6 +62,7 @@ public sealed class RateLimitOptions
 
         configuration.GetSection($"{SectionName}:LoginEmail").Bind(options.LoginEmail);
         configuration.GetSection($"{SectionName}:Unmatched").Bind(options.Unmatched);
+        options.Buckets.Remove(RateLimitBuckets.BulkOperations);
         return options;
     }
 
@@ -102,6 +108,20 @@ public sealed class RateLimitOptions
             PermitLimit = 300,
             AdminPermitLimit = 1200,
             GlobalPermitLimit = 6000,
+            WindowSeconds = 60
+        },
+        [RateLimitBuckets.BulkListing] = new()
+        {
+            PermitLimit = 120,
+            AdminPermitLimit = 600,
+            GlobalPermitLimit = 3000,
+            WindowSeconds = 60
+        },
+        [RateLimitBuckets.BulkSearch] = new()
+        {
+            PermitLimit = 60,
+            AdminPermitLimit = 300,
+            GlobalPermitLimit = 1500,
             WindowSeconds = 60
         },
         [RateLimitBuckets.ViewPostHistory] = new()
@@ -179,13 +199,6 @@ public sealed class RateLimitOptions
             PermitLimit = 10,
             AdminPermitLimit = 30,
             GlobalPermitLimit = 100,
-            WindowSeconds = 60
-        },
-        [RateLimitBuckets.BulkOperations] = new()
-        {
-            PermitLimit = 10,
-            AdminPermitLimit = 50,
-            GlobalPermitLimit = 300,
             WindowSeconds = 60
         }
     };

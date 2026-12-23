@@ -64,10 +64,13 @@ Search supports keyset (cursor) pagination only:
 - HTML: `GET /search?q=<query>&limit=<n>&from=<token>`. The post layout includes a search form; results
   link to `/blog/{slug}` and expose a `Next page` link derived from the opaque cursor.
 - Bulk JSON: `POST /api/v1/bulk/blog/search` accepts standard bulk items with `{ "query", "limit", "from" }`
-  input and returns a search response per item. It currently uses the `view-posts` item bucket and route
-  admission budget until dedicated bulk-search buckets are added in #115.
-- Both single interfaces use the shared `ViewPosts` rate-limit bucket and the same search-access filter as
-  listing.
+  input and returns a search response per item. It uses the dedicated `bulk-search` item bucket and requires
+  an API key with the `bulk-search` permit (having only `view-posts` is not sufficient), plus the route's
+  `10` requests / `300` global per `60s` admission budget. Item admission follows the `bulk-search` bucket
+  defaults (`60` per-key, `300` admin, `1500` global per `60s`).
+- Both single interfaces use the shared `view-posts` rate-limit bucket and the same search-access filter as
+  listing. Bulk blog listing (`POST /api/v1/bulk/blog/list`) similarly uses `bulk-listing` with defaults
+  `120`/`600`/`3000` per `60s`.
 
 ## Configuration
 

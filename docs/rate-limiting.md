@@ -14,6 +14,17 @@ The design assumes a single in-memory application instance; distributed counters
 - Interactive requests reserve `(itemBucket, subject, 1)`. Bulk requests reserve
   `(itemBucket, subject, N)` after authentication, permit checks, envelope/manifest validation, and batch-cap
   validation.
+- Bulk blog listing and bulk search use dedicated item buckets `bulk-listing` and `bulk-search` instead of
+  sharing `view-posts` with single-item routes. Both require the matching API-key permit; existing keys
+  holding only `view-posts` must be re-scoped (hard cut, no fallback permit). Defaults per `60s` are:
+
+  | Bucket | PermitLimit | AdminPermitLimit | GlobalPermitLimit |
+  |---|---|---|---|
+  | `bulk-listing` | 120 | 600 | 3000 |
+  | `bulk-search` | 60 | 300 | 1500 |
+
+  Each route preserves its existing route-level request budget (`10` requests / `300` global / `60s`) and
+  processes `POST /api/v1/bulk/blog/list` and `POST /api/v1/bulk/blog/search` independently.
 - The `bulk-operations` bucket and API-key permit are retired. Bulk routes instead use a **route-based coarse
   limiter** before the body is parsed. It is not a permit bucket and has no API-key permission role.
 - Bulk route admission uses an **explicit per-route request budget** keyed by route template + subject, with
@@ -148,9 +159,11 @@ Use labels such as `bucket`, route template, `stage`, and `outcome`; never subje
 
 ## Retiring `bulk-operations`
 
-`bulk-operations` is removed from `RateLimitBuckets`, bucket configuration, `AllowedPermits`, API-key permit
-surfaces, and docs. Existing keys with that permit are owner-driven to re-scope to the applicable item
-buckets; no API keys are currently provisioned, so no compatibility shim is required.
+`bulk-operations` is retired from bucket configuration, `RateLimitBuckets.All`, `AllowedPermits`, API-key
+permit surfaces, and docs. The name remains in source only as a poison constant: it is absent from the
+registered buckets/defaults, `RateLimitOptions.For` throws for it, and the permit catalog rejects it, so any
+inadvertent use fails tests. Existing keys with that permit are owner-driven to re-scope to the applicable
+item buckets; no API keys are currently provisioned, so no compatibility shim is required.
 
 ## Out of scope
 

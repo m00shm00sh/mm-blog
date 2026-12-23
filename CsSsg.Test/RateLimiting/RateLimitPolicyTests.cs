@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using CsSsg.Src.ApiKeys;
 using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
 using CsSsg.Src.RateLimiting;
@@ -37,9 +38,51 @@ public class RateLimitPolicyTests
     }
 
     [Theory]
+    [InlineData(RateLimitBuckets.BulkListing, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.BulkSearch, 60, 300, 1500, 60)]
+    public void Load_DefinesDedicatedBulkReadBucketDefaults(string bucket, int permitLimit,
+        int adminPermitLimit, int globalPermitLimit, int windowSeconds)
+    {
+        var options = RateLimitOptions.Load(new ConfigurationBuilder().Build());
+        var limits = options.For(bucket);
+
+        Assert.Multiple(
+            () => Assert.Equal(permitLimit, limits.PermitLimit),
+            () => Assert.Equal(adminPermitLimit, limits.AdminPermitLimit),
+            () => Assert.Equal(globalPermitLimit, limits.GlobalPermitLimit),
+            () => Assert.Equal(windowSeconds, limits.WindowSeconds));
+    }
+
+    [Fact]
+    public void BulkOperations_IsRetiredPoisonValue()
+    {
+        Assert.DoesNotContain(RateLimitBuckets.BulkOperations, RateLimitBuckets.All);
+        var defaults = new RateLimitOptions();
+        Assert.False(defaults.Buckets.ContainsKey(RateLimitBuckets.BulkOperations));
+        Assert.Throws<InvalidOperationException>(() => defaults.For(RateLimitBuckets.BulkOperations));
+        Assert.False(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.BulkOperations));
+        Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.BulkListing));
+        Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.BulkSearch));
+
+        var configured = RateLimitOptions.Load(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["RateLimiting:Buckets:bulk-operations:PermitLimit"] = "10"
+            }).Build());
+        Assert.False(configured.Buckets.ContainsKey(RateLimitBuckets.BulkOperations));
+        Assert.Throws<InvalidOperationException>(() => configured.For(RateLimitBuckets.BulkOperations));
+
+        var injected = new RateLimitOptions();
+        injected.Buckets[RateLimitBuckets.BulkOperations] = new BucketLimitOptions();
+        Assert.Throws<InvalidOperationException>(() => injected.For(RateLimitBuckets.BulkOperations));
+    }
+
+    [Theory]
     [InlineData(RateLimitBuckets.AdminRoleActions, "AdminUsers")]
     [InlineData(RateLimitBuckets.PostContentWrites, "AdminContent")]
     [InlineData(RateLimitBuckets.PostMetadataWrites, "AdminContent")]
+    [InlineData(RateLimitBuckets.BulkListing, "AdminContent")]
+    [InlineData(RateLimitBuckets.BulkSearch, "AdminContent")]
     public void AdminRoleFor_UsesExpectedAdministrativeTier(string bucket, string expected)
         => Assert.Equal(expected, RateLimitBuckets.AdminRoleFor(bucket).ToString());
 

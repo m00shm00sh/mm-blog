@@ -64,7 +64,7 @@ public class BulkOperationLimitFilterTests
         context.SetEndpoint(new Endpoint(
             _ => Task.CompletedTask,
             new EndpointMetadataCollection(
-                new EnableRateLimitingAttribute(RateLimitBuckets.BulkOperations)),
+                new EnableRateLimitingAttribute(RateLimitBuckets.BulkListing)),
             "bulk-test"));
         context.Items[ApiKeyContext.ItemKey] = new ApiKeyContext(
             Guid.NewGuid(),
@@ -73,8 +73,8 @@ public class BulkOperationLimitFilterTests
             Guid.NewGuid(),
             new Dictionary<string, ApiKeyPermitPolicy>(StringComparer.OrdinalIgnoreCase)
             {
-                [RateLimitBuckets.BulkOperations] = new(
-                    RateLimitBuckets.BulkOperations,
+                [RateLimitBuckets.BulkListing] = new(
+                    RateLimitBuckets.BulkListing,
                     ApiKeyPermitMode.Limit,
                     10,
                     60,
