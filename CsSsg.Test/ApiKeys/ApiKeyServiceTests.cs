@@ -94,6 +94,40 @@ public class ApiKeyServiceTests : IClassFixture<PostgresFixture>
     }
 
     [Fact]
+    public async Task TestCreateSelfKey_AllowsBulkReadPermitsWithStricterDefaults()
+    {
+        await using var db = _contextFactory();
+        var token = TestContext.Current.CancellationToken;
+        var user = await _createUserAsync(db, token);
+        var service = _service(db);
+
+        var valid = await service.CreateAsync(user.Id, actorIsAdmin: false, user.Id,
+            new CreateApiKeyRequest("bulk-reader", Permits:
+            [
+                new ApiKeyPermitInput(RateLimitBuckets.BulkListing, PermitLimit: 120, WindowSeconds: 60),
+                new ApiKeyPermitInput(RateLimitBuckets.BulkSearch, PermitLimit: 60, WindowSeconds: 60)
+            ]), token);
+        var created = valid.Match(value => value, _ => throw new InvalidOperationException("create failed"));
+        Assert.Equal(2, created.Key.Permits.Count);
+
+        var looserListing = await service.CreateAsync(user.Id, actorIsAdmin: false, user.Id,
+            new CreateApiKeyRequest("looser-listing", Permits:
+            [
+                new ApiKeyPermitInput(RateLimitBuckets.BulkListing, PermitLimit: 121, WindowSeconds: 60)
+            ]), token);
+        Assert.Equal(ApiKeyFailure.NotPermitted,
+            looserListing.Match(_ => throw new InvalidOperationException(), failure => failure));
+
+        var looserSearch = await service.CreateAsync(user.Id, actorIsAdmin: false, user.Id,
+            new CreateApiKeyRequest("looser-search", Permits:
+            [
+                new ApiKeyPermitInput(RateLimitBuckets.BulkSearch, PermitLimit: 61, WindowSeconds: 60)
+            ]), token);
+        Assert.Equal(ApiKeyFailure.NotPermitted,
+            looserSearch.Match(_ => throw new InvalidOperationException(), failure => failure));
+    }
+
+    [Fact]
     public async Task TestAdminCreateKey_AllowsExplicitLimits()
     {
         await using var db = _contextFactory();

@@ -11,6 +11,8 @@ internal static class RateLimitBuckets
     internal const string ViewMediaHistory = "view-media-history";
     internal const string ViewMediaObjects = "view-media-objects";
     internal const string ViewPosts = "view-posts";
+    internal const string BulkListing = "bulk-listing";
+    internal const string BulkSearch = "bulk-search";
     internal const string ViewPostHistory = "view-post-history";
     internal const string ViewCommentHistory = "view-comment-history";
     internal const string ViewRoles = "view-roles";
@@ -22,7 +24,13 @@ internal static class RateLimitBuckets
     internal const string CommentWrites = "comment-writes";
     internal const string UserSelfWrites = "user-self-writes";
     internal const string ApiKeyManagement = "api-key-management";
+
+    /// <summary>
+    /// Retired bucket name retained as a poison sentinel. It is intentionally absent from <see cref="All"/>,
+    /// default options, and the permit catalog so any endpoint or permit using it fails.
+    /// </summary>
     internal const string BulkOperations = "bulk-operations";
+
     internal const string Unmatched = "unmatched";
 
     internal static readonly string[] All =
@@ -33,6 +41,8 @@ internal static class RateLimitBuckets
         ViewMediaHistory,
         ViewMediaObjects,
         ViewPosts,
+        BulkListing,
+        BulkSearch,
         ViewPostHistory,
         ViewCommentHistory,
         ViewRoles,
@@ -43,8 +53,7 @@ internal static class RateLimitBuckets
         MediaUploads,
         CommentWrites,
         UserSelfWrites,
-        ApiKeyManagement,
-        BulkOperations
+        ApiKeyManagement
     ];
 
     /// <summary>

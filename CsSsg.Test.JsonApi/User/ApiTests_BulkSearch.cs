@@ -16,7 +16,7 @@ public partial class ApiTests
         var token = TestContext.Current.CancellationToken;
         var user = await _signupUserAsync();
         var secret = _newBulkApiKeyToken();
-        await _insertBulkApiKeyAsync(user.Details.Email, secret, ("view-posts", null));
+        await _insertBulkApiKeyAsync(user.Details.Email, secret, ("bulk-search", null));
         var term = $"bulksearch{Guid.NewGuid():N}";
         var matchingSlug = await _createBulkSearchPostAsync(user.Bearer,
             $"Bulk {term}", "body", token);
@@ -83,6 +83,36 @@ public partial class ApiTests
         await _insertBulkApiKeyAsync(user.Details.Email, wrongPermit);
         var forbidden = await _postBulkAsync("/bulk/blog/search", wrongPermit.Token, request);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        var legacyViewPosts = _newBulkApiKeyToken();
+        await _insertBulkApiKeyAsync(user.Details.Email, legacyViewPosts, ("view-posts", null));
+        var legacyForbidden = await _postBulkAsync("/bulk/blog/search", legacyViewPosts.Token, request);
+        Assert.Equal(HttpStatusCode.Forbidden, legacyForbidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task TestBulkBlogList_UsesDedicatedBulkListingPermit()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var user = await _signupUserAsync();
+        await _createBulkSearchPostAsync(user.Bearer, "Bulk listing post", "body", token);
+        var secret = _newBulkApiKeyToken();
+        await _insertBulkApiKeyAsync(user.Details.Email, secret, ("bulk-listing", null));
+        var request = new BulkRequest<BulkItem<BulkBlogListInput?>>
+        {
+            Items = [new BulkItem<BulkBlogListInput?>("list-1", Input: new BulkBlogListInput())]
+        };
+
+        var response = await _postBulkAsync("/bulk/blog/list", secret.Token, request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.ReadAsJsonAsync<BulkResponse>(token);
+        Assert.Equal(1, body!.Summary.Succeeded);
+        Assert.Equal(StatusCodes.Status200OK, Assert.Single(body.Results).Status);
+
+        var legacyViewPosts = _newBulkApiKeyToken();
+        await _insertBulkApiKeyAsync(user.Details.Email, legacyViewPosts, ("view-posts", null));
+        var legacy = await _postBulkAsync("/bulk/blog/list", legacyViewPosts.Token, request);
+        Assert.Equal(HttpStatusCode.Forbidden, legacy.StatusCode);
     }
 
     private async Task<string> _createBulkSearchPostAsync(

@@ -20,7 +20,10 @@ or `user-self-writes`) and the key owner must hold `admin-users` where required.
 
 A permit is a rate-limit bucket name. A key may use an endpoint only when it has a matching permit. Permits are
 opt-in. Only content and bulk buckets are valid key permits; user, role, admin, login, and key-management
-buckets remain JWT-only.
+buckets remain JWT-only. Bulk endpoints require the exact item-bucket permit: `bulk-listing` for
+`POST /api/v1/bulk/blog/list` and `bulk-search` for `POST /api/v1/bulk/blog/search`. Both are in
+`ApiKeyPermitCatalog.AllowedPermits`. A key holding only `view-posts` is not accepted on those routes and
+must be re-scoped to the new permits; there is no legacy fallback.
 
 | State | Result |
 |---|---|
@@ -123,6 +126,10 @@ The create response is the only response containing the plaintext token:
 - The unified interactive/bulk rate-limit design is in [docs/rate-limiting.md](rate-limiting.md): item permits
   are billed to each operation's applicable bucket, bulk routes use explicit per-route request budgets and
   process-wide caps before parsing, and `bulk-operations` is retired as a bucket and permit.
+- Dedicated bulk read buckets have stricter defaults than `view-posts`: `bulk-listing` uses
+  `120`/`600`/`3000` and `bulk-search` uses `60`/`300`/`1500` for
+  `PermitLimit`/`AdminPermitLimit`/`GlobalPermitLimit` per `60s`. Single-item listing and search stay on
+  `view-posts`. Existing keys need the new permits before calling those bulk routes.
 
 ## Authentication cache
 
@@ -162,8 +169,9 @@ The create response is the only response containing the plaintext token:
 - Keys cannot manage other keys; JSON management routes remain JWT-only and HTML management
   routes require cookie authentication.
 - `api-key-management` limits key management. Under the unified design in
-  [docs/rate-limiting.md](rate-limiting.md), bulk operations bill each item to the applicable content bucket
-  and `bulk-operations` is retired.
+  [docs/rate-limiting.md](rate-limiting.md), bulk operations bill each item to the applicable item bucket,
+  `bulk-listing` and `bulk-search` are dedicated permits for blog bulk reads, and `bulk-operations` is
+  retired.
 
 ## Out of scope
 

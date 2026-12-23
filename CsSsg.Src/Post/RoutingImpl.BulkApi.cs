@@ -76,7 +76,7 @@ internal partial class RoutingImpl
 
         apiGroup.MapPost("/bulk/blog/list", BulkBlogListAsync)
             .UseApiKeyAuthentication()
-            .AddBulkApi("POST /api/v1/bulk/blog/list", RateLimitBuckets.ViewPosts, 10, 300, 60)
+            .AddBulkApi("POST /api/v1/bulk/blog/list", RateLimitBuckets.BulkListing, 10, 300, 60)
             .Produces<BulkResponse>()
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
@@ -84,10 +84,9 @@ internal partial class RoutingImpl
             .Produces(StatusCodes.Status413PayloadTooLarge)
             .Produces(StatusCodes.Status429TooManyRequests);
 
-        // Uses the shared view-posts item bucket until dedicated bulk-search buckets are added in #115.
         apiGroup.MapPost("/bulk/blog/search", BulkBlogSearchAsync)
             .UseApiKeyAuthentication()
-            .AddBulkApi("POST /api/v1/bulk/blog/search", RateLimitBuckets.ViewPosts, 10, 300, 60)
+            .AddBulkApi("POST /api/v1/bulk/blog/search", RateLimitBuckets.BulkSearch, 10, 300, 60)
             .Produces<BulkResponse>()
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)

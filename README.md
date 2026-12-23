@@ -52,8 +52,10 @@
   forwarded headers at the reverse proxy if applicable).
 - API keys use their own `apikey:<key-id>` partitions and the `BulkWorker` tier. A permit may inherit the
   bucket default or set an explicit per-key limit. Content bulk routes bill each item to its applicable
-  content bucket and use explicit route request budgets; `bulk-operations` is retired. `api-key-management`
-  limits key management.
+  item bucket and use explicit route request budgets; `bulk-listing` (`120`/`600`/`3000` per `60s`) and
+  `bulk-search` (`60`/`300`/`1500` per `60s`) are dedicated permits for blog bulk reads, while single-item
+  listing/search remain on `view-posts`; `bulk-operations` is retired. `api-key-management` limits key
+  management.
 
 ## API keys:
 - Content JSON routes accept `X-Api-Key: cssg_<prefix>_<secret>`. API keys and JWT access tokens are both

@@ -17,10 +17,11 @@ added. It is synchronous: background jobs and job status tracking are deliberate
   response body with HTTP-style status codes and a stable error code. There is no `207 Multi-Status`.
 - Content bulk routes (blog/media) are API-key-only (`UseApiKeyAuthentication`); interactive JWT sessions are
   not accepted on them. Each item is billed to the single rate-limit bucket applicable to the operation (for
-  example, bulk media upload items consume `media-uploads`). The `bulk-operations` bucket and permit are
-  retired. Bulk routes also take one explicit per-route request permit after authentication, before permit
-  lookup or body parsing, backed by an explicit process-wide route cap. API keys must hold the applicable
-  item-bucket permit. See [rate-limiting.md](rate-limiting.md).
+  example, bulk media upload items consume `media-uploads`, bulk blog listing consumes `bulk-listing`, and
+  bulk blog search consumes `bulk-search`). The `bulk-operations` bucket and permit are retired. Bulk routes
+  also take one explicit per-route request permit after authentication, before permit lookup or body parsing,
+  backed by an explicit process-wide route cap. API keys must hold the applicable item-bucket permit. See
+  [rate-limiting.md](rate-limiting.md).
 - User/role bulk routes are also API-key-only; API keys may hold the administrative item-bucket permits
   (`view-roles`, `admin-role-actions`, `user-self-writes`) and the owner's current roles still apply
   (`admin-users` is required for role replacement and user deletion).
@@ -70,8 +71,8 @@ Notes:
   listing for another user remains `admin-content` only.
 - `search` items reuse the single-search query semantics (`query`, `limit`, `from`) and return the same
   response data per item; each item is independent and failures use the standard per-item error envelope.
-  Until dedicated bulk-search buckets are introduced in the follow-up issue, bulk search uses the existing
-  `view-posts` item bucket and route admission budget.
+  Bulk search uses its dedicated `bulk-search` item bucket and the route's `10` requests/`300` global
+  per-`60s` admission budget.
 - `upsert` is keyed by `target.slug`: update when that slug exists (requiring update permission), otherwise
   create with that slug (requiring create permission). Duplicate-slug resolution still follows the existing
   database trigger; the resulting slug is returned in `data.slug`. An existing item is never silently
@@ -276,12 +277,18 @@ content fetch with `Accept: application/json` returns `406`.
   intersection of the permit allowlist and the owner's current roles. Per-item permission checks apply exactly
   as on the single content routes.
 - Applicable item buckets mirror the single-item buckets:
-  - `blog/create`, `update`, `upsert` → `post-content-writes`; `blog/fetch`, `list` → `view-posts`;
+  - `blog/create`, `update`, `upsert` → `post-content-writes`; `blog/fetch` → `view-posts`;
+    `blog/list` → `bulk-listing`; `blog/search` → `bulk-search`;
     `blog/delete`, `rename`, `tags`, `chauthor` → `post-metadata-writes`.
   - `media/create`, `update`, `upsert` → `media-uploads`; `media/fetch` → `view-media-objects`;
     `media/list` → `view-media`; `media/delete`, `rename`, `tags`, `chauthor` → `media-writes`.
   - `user/roles/list` → `view-roles`; `user/roles/replace` → `admin-role-actions`; `user/delete` →
     `user-self-writes`. Mixed-bucket bulk requests are out of scope.
+- Bulk blog listing and search no longer share `view-posts` with single-item routes. Keys need the exact
+  `bulk-listing` / `bulk-search` permit; a key holding only `view-posts` receives `403` and must be
+  re-scoped. Each route keeps its request-admission budget of `10` requests / `300` global per `60s`;
+  the item-bucket defaults are `bulk-listing` `120`/`600`/`3000` per `60s` and `bulk-search`
+  `60`/`300`/`1500` per `60s` (`PermitLimit`/`AdminPermitLimit`/`GlobalPermitLimit`).
 - User and role bulk routes are API-key-only like content bulk routes and bill items to their applicable
   administrative bucket (`view-roles`, `admin-role-actions`, `user-self-writes`). API keys may hold those
   administrative permits; effective permissions still intersect with the owner's current roles, and

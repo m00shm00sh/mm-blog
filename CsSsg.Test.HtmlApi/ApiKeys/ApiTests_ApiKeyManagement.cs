@@ -155,6 +155,8 @@ public class ApiTests_ApiKeyManagement : IClassFixture<PostgresFixture>, IClassF
         var pageHtml = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("Create API key", pageHtml);
         Assert.Contains("value=\"view-media\"", pageHtml);
+        Assert.Contains("value=\"bulk-listing\"", pageHtml);
+        Assert.Contains("value=\"bulk-search\"", pageHtml);
         Assert.DoesNotContain("value=\"api-key-management\"", pageHtml);
         Assert.DoesNotContain("api-key-token", pageHtml);
 
