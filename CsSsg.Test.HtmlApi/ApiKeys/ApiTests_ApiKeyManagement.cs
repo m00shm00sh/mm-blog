@@ -19,18 +19,18 @@ using Request = CsSsg.Src.User.Request;
 
 namespace CsSsg.Test.HtmlApi.ApiKeys;
 
-public class ApiTests_ApiKeyManagement : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>
+public class ApiTests_ApiKeyManagement : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>, IClassFixture<GarageFixture>
 {
     private readonly ILogger<ApiTests_ApiKeyManagement> _logger;
     private readonly HttpClient _client;
     private readonly PostgresFixture _dbFixture;
     private static int _userCounter;
 
-    public ApiTests_ApiKeyManagement(PostgresFixture fixture, PasswordHashingFixture hashingFixture,
+    public ApiTests_ApiKeyManagement(PostgresFixture fixture, PasswordHashingFixture hashingFixture, GarageFixture garageFixture,
         ITestOutputHelper outputHelper)
     {
         _dbFixture = fixture;
-        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture);
+        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture, garageFixture);
         _client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false,

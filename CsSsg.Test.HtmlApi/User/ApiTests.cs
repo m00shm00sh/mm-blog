@@ -19,7 +19,7 @@ using static CsSsg.Test.HtmlApi.Http.RequestUtils;
 
 namespace CsSsg.Test.HtmlApi.User;
 
-public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>
+public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>, IClassFixture<GarageFixture>
 {
 #region scaffolding
     private readonly ILogger<ApiTests> _logger;
@@ -29,11 +29,11 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     // this must be static for adequate sharing as xunit seems to be producing multiple instances
     private static int _userCounter;
 
-    public ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture,
+    public ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture, GarageFixture garageFixture,
         ITestOutputHelper outputHelper)
     {
         _dbFixture = fixture;
-        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture);
+        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture, garageFixture);
         _client = factory.CreateClient(new WebApplicationFactoryClientOptions()
         {
             AllowAutoRedirect = false,

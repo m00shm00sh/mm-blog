@@ -8,11 +8,12 @@ using CsSsg.Test.Fixtures;
 namespace CsSsg.Test.JsonApi.Fixture;
 
 internal class WebAppFactory(
-    ITestOutputHelper outputHelper, PostgresFixture dbFixture, PasswordHashingFixture hashingFixture)
-    : WebAppFactoryBase(outputHelper, dbFixture, hashingFixture)
+    ITestOutputHelper outputHelper, PostgresFixture dbFixture, PasswordHashingFixture hashingFixture,
+    GarageFixture garageFixture)
+    : WebAppFactoryBase(outputHelper, dbFixture, hashingFixture, garageFixture)
 {
     protected override string FeatureFlags =>
-        string.Join(",", Features.JsonApi, Features.DbMediaStorage);
+        string.Join(",", Features.JsonApi, Features.S3MediaStorage);
 
     protected override void ConfigureHost(IConfigurationBuilder configuration)
     {

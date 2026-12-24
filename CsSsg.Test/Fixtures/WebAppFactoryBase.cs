@@ -6,7 +6,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using CsSsg.Src.Auth;
-using CsSsg.Src.Program;
 
 namespace CsSsg.Test.Fixtures;
 
@@ -16,7 +15,8 @@ namespace CsSsg.Test.Fixtures;
 internal abstract class WebAppFactoryBase(
     ITestOutputHelper outputHelper,
     PostgresFixture dbFixture,
-    PasswordHashingFixture hashingFixture) : WebApplicationFactory<Program>
+    PasswordHashingFixture hashingFixture,
+    GarageFixture garageFixture) : WebApplicationFactory<Program>
 {
     protected abstract string FeatureFlags { get; }
 
@@ -39,14 +39,20 @@ internal abstract class WebAppFactoryBase(
                 ["Features"] = FeatureFlags,
                 // Existing integration tests exercise many requests through one test host; dedicated rate-limit
                 // tests enable the middleware explicitly.
-                ["RateLimiting:Enabled"] = "false"
+                ["RateLimiting:Enabled"] = "false",
+                ["S3:Bucket"] = GarageFixture.Bucket,
+                ["S3:ServiceUrl"] = garageFixture.ServiceUrl,
+                ["S3:AccessKey"] = garageFixture.AccessKey,
+                ["S3:SecretKey"] = garageFixture.SecretKey,
+                // The migration worker is covered directly in CsSsg.Test; avoid background sweeps during HTTP tests.
+                ["MediaBlobMigration:Enabled"] = "false"
             });
             ConfigureHost(configuration);
         });
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IPasswordHasher>();
-            services.AddSingleton<IPasswordHasher>(hashingFixture.Hasher);
+            services.AddSingleton(hashingFixture.Hasher);
             ConfigureServices(services);
         });
         return base.CreateHost(builder);
