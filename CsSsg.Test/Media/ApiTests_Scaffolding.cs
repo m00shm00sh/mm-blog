@@ -25,6 +25,7 @@ public partial class ApiTests
     private readonly IPasswordHasher _passwordSvc;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<ApiTests> _logger;
+    private readonly GarageFixture _garageFixture;
 
     private readonly IFusionCache _cache = new FusionCache(new FusionCacheOptions());
 
@@ -47,8 +48,9 @@ public partial class ApiTests
     private CsSsg.Src.Media.RoutingImpl MediaRoutingNoStorage { get; }
 
     public ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture,
-        ITestOutputHelper outputHelper)
+        GarageFixture garageFixture, ITestOutputHelper outputHelper)
     {
+        _garageFixture = garageFixture;
         _loggerFactory = LoggerFactory.Create(builder => builder.AddXUnit(outputHelper));
         fixture.DbContextOptionsBuilder.UseLoggerFactory(_loggerFactory);
         _contextFactory = fixture.CreateContext;

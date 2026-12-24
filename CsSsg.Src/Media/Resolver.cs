@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using E = LanguageExt;
 
+using CsSsg.Src.Db;
 using CsSsg.Src.SharedTypes;
 
 namespace CsSsg.Src.Media;
@@ -102,9 +103,17 @@ internal class Resolver
         return E.Option<Failure>.None;
     }
 
+    internal IStorageHandler? FindHandlerForUri(string uri)
+        => _storageHandlers.FirstOrDefault(h => h.CanHandleUri(uri));
+
+    internal IStorageHandler? FindStoreHandler(BlobStoreRequest request, string? excludedPrefix = null)
+        => _storageHandlers.FirstOrDefault(h =>
+            (excludedPrefix is null || !string.Equals(h.Prefix, excludedPrefix, StringComparison.Ordinal))
+            && h.CanStore(request));
+
     public Task<E.Either<Failure, Stream>> FetchBlobAsync(StorageConnections conns, string uri, CancellationToken token)
     {
-        var handler = _storageHandlers.FirstOrDefault(h => h.CanHandleUri(uri));
+        var handler = FindHandlerForUri(uri);
         return handler is null
             ? Task.FromResult<E.Either<Failure, Stream>>(Failure.NoHandler)
             : handler.FetchBlobByIdAsync(conns, uri, token);
@@ -113,10 +122,7 @@ internal class Resolver
     public async Task<E.Either<Failure, string>> SaveBlobAsync(StorageConnections conns, BlobStoreRequest request,
         Stream data, CancellationToken token)
     {
-        if (!data.CanSeek || data.Position != 0)
-            throw LogMessageAndReturnException(
-                () => ResolverLogging.LogInvalidStreamState(_logger, data.CanSeek, data.CanSeek ? data.Position : -1L),
-                () => new ArgumentException("stream must be seekable and rewound", nameof(data)));
+        ValidateSaveStream(data);
 
         // the save name is generated here, before dispatch, so every handler receives the same known name and can
         // detect an overwrite as a conflict instead of silently replacing an existing blob
@@ -124,22 +130,61 @@ internal class Resolver
         ResolverLogging.LogSaveToKnownName_Start(_logger, saveName);
         try
         {
-            var handler = _storageHandlers.FirstOrDefault(h => h.CanStore(request));
+            var handler = FindStoreHandler(request);
             if (handler is null)
                 return Failure.NoHandler;
 
-            var location = $"{handler.Prefix}:{saveName}";
-            // journal the write before touching storage: if the process dies after the write but before the
-            // metadata commit, the collector still knows which blob to reap
-            if (await conns.DbContext.TryRegisterInflightWriteAsync(location, token) is { } journalFailure)
-                return journalFailure;
-
-            return await handler.InsertBlobAsync(conns, saveName, data, token);
+            return await SaveBlobWithHandlerAsync(conns, handler, saveName, request, data, token);
         }
         finally
         {
             ResolverLogging.LogSaveToKnownName_End(_logger, saveName);
         }
+    }
+
+    /// <summary>
+    /// Saves a blob through a specific handler under a caller-supplied save name. Used by background migration
+    /// to copy a blob to another handler while preserving the journal-before-write contract.
+    /// </summary>
+    internal Task<E.Either<Failure, string>> SaveBlobWithHandlerAsync(StorageConnections conns,
+        IStorageHandler handler, Guid saveName, Stream data, CancellationToken token)
+        => SaveBlobWithHandlerAsync(conns, handler, saveName,
+            new BlobStoreRequest(data.CanSeek ? data.Length : 0, "application/octet-stream"), data, token);
+
+    private async Task<E.Either<Failure, string>> SaveBlobWithHandlerAsync(StorageConnections conns,
+        IStorageHandler handler, Guid saveName, BlobStoreRequest request, Stream data, CancellationToken token)
+    {
+        ValidateSaveStream(data);
+
+        string location;
+        if (handler is IRequestAwareStorageHandler requestAware)
+        {
+            var resolvedLocation = await requestAware.GetBlobLocationAsync(conns, saveName, request, token);
+            if (resolvedLocation is null)
+                return Failure.NoHandler;
+            location = resolvedLocation;
+        }
+        else
+        {
+            location = $"{handler.Prefix}:{saveName}";
+        }
+
+        // journal the write before touching storage: if the process dies after the write but before the
+        // metadata commit, the collector still knows which blob to reap
+        if (await conns.DbContext.TryRegisterInflightWriteAsync(location, token) is { } journalFailure)
+            return journalFailure;
+
+        return handler is IRequestAwareStorageHandler aware
+            ? await aware.InsertBlobAsync(conns, request, saveName, data, token)
+            : await handler.InsertBlobAsync(conns, saveName, data, token);
+    }
+
+    private void ValidateSaveStream(Stream data)
+    {
+        if (!data.CanSeek || data.Position != 0)
+            throw LogMessageAndReturnException(
+                () => ResolverLogging.LogInvalidStreamState(_logger, data.CanSeek, data.CanSeek ? data.Position : -1L),
+                () => new ArgumentException("stream must be seekable and rewound", nameof(data)));
     }
 
     // NOTE: uris is IEnumerable not IAsyncEnumerable to force a prior command (like a DELETE RETURNING) to finish

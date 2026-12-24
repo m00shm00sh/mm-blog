@@ -14,7 +14,7 @@ using static CsSsg.Test.JsonApi.Http.RequestUtils;
 
 namespace CsSsg.Test.JsonApi.Post;
 
-public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>
+public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>, IClassFixture<GarageFixture>
 {
     #region scaffolding
 
@@ -26,11 +26,11 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     private static int _userCounter;
     private static int _postCounter;
 
-    public ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture,
+    public ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture, GarageFixture garageFixture,
         ITestOutputHelper outputHelper)
     {
         _dbFixture = fixture;
-        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture);
+        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture, garageFixture);
         _client = factory.CreateClient(new WebApplicationFactoryClientOptions()
         {
             AllowAutoRedirect = false,

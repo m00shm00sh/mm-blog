@@ -8,3 +8,4 @@ riderModule.iml
 console-loader.toml
 **/TestResults/**
 /artifacts/
+/garage.toml
