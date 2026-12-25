@@ -1,15 +1,21 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
 using CsSsg.Src.Media;
+using CsSsg.Src.Observability;
 using CsSsg.Src.SharedTypes;
 using MObject = CsSsg.Src.Media.Object;
 
 using CsSsg.Test.Fixtures;
 using CsSsg.Test.Post;
+using CsSsg.Test.SharedTypes;
 using CsSsg.Test.StreamSupport;
 
 namespace CsSsg.Test.Media;
@@ -78,17 +84,16 @@ public partial class ApiTests
             Assert.Contains(location, listed);
 
             // duplicate save through the handler returns conflict instead of overwriting
-            await using (var duplicate = new MemoryStream([9, 9]))
+            await using (var duplicate = new MemoryStream([.. "xx"u8]))
             {
                 var id = Guid.Parse(location[(location.LastIndexOf(':') + 1)..]);
                 var conflict = await s3.InsertBlobAsync(conns, id, duplicate, TestContext.Current.CancellationToken);
                 conflict.RequireFailure(_logger, "s3-overwrite", Failure.Conflict);
             }
 
-            var deleted = (await resolver.DeleteBlobsAsync(conns, [location],
-                TestContext.Current.CancellationToken)).ToList();
-            Assert.Single(deleted);
-            Assert.Equal(default, deleted[0].Item2);
+            var deleted = Assert.Single(await resolver.DeleteBlobsAsync(conns, [location],
+                TestContext.Current.CancellationToken));
+            Assert.Equal(default, deleted.Item2);
 
             var missing = await resolver.FetchBlobAsync(conns, location, TestContext.Current.CancellationToken);
             missing.RequireFailure(_logger, "s3-fetch-missing", Failure.NotFound);
@@ -224,6 +229,154 @@ public partial class ApiTests
         Assert.Equal(data, await fetched.SaveToArrayAsync(token));
         var deleteResults = (await resolver.DeleteBlobsAsync(conns, [legacyLocation], token)).ToList();
         Assert.Equal(default, deleteResults[0].Item2);
+    }
+
+    [Fact]
+    public async Task TestMigrationWorker_EmitsMetricsAndSpan()
+    {
+        await using var db = _contextFactory();
+        var (_, user) = await _nextUserAsync(db);
+        var uid = user.RequireUid();
+        var sourceData = new byte[] { 4, 4, 4 };
+        var blobId = Guid.CreateVersion7();
+        var pgConn = await db.GetPostgresConnectionAsync(TestContext.Current.CancellationToken);
+        await using (var sourceStream = new MemoryStream(sourceData))
+        {
+            var inserted = await pgConn.InsertMediaBlobAsync(blobId, sourceStream,
+                TestContext.Current.CancellationToken);
+            inserted.RequireSuccess(_logger, "insert-legacy-blob-metrics");
+        }
+        var slug = $"migrate-metrics-{_nextFileId}.a";
+        var created = await db.CreateNewMediaAsync(uid, slug,
+            new MObject("a/a", _blobLocation(blobId), sourceData.Length),
+            TestContext.Current.CancellationToken);
+        created.RequireSuccess(_logger, "create-media-metrics");
+
+        var metrics = TestMetrics.Create();
+        var measurements = new List<(string Instrument, double Value)>();
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (ReferenceEquals(instrument.Meter, metrics.Meter))
+                listener.EnableMeasurementEvents(instrument);
+        };
+        meterListener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
+        {
+            lock (measurements)
+                measurements.Add((instrument.Name, value));
+        });
+        meterListener.Start();
+
+        var activities = new List<Activity>();
+        using var activityListener = new ActivityListener();
+        activityListener.ShouldListenTo = source => source.Name == AppTelemetry.SourceName;
+        activityListener.Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded;
+        activityListener.ActivityStopped = activity =>
+        {
+            lock (activities)
+                activities.Add(activity);
+        };
+        ActivitySource.AddActivityListener(activityListener);
+
+        using var s3 = _makeS3Handler();
+#pragma warning disable CS0618 // legacy handler is exercised by the migration test
+        var resolver = new Resolver([s3, new DbStorageHandler()], _loggerFactory.CreateLogger<Resolver>());
+#pragma warning restore CS0618
+        var services = new ServiceCollection();
+        services.AddSingleton(_loggerFactory);
+        services.AddScoped(_ => _contextFactory());
+        await using var provider = services.BuildServiceProvider();
+        var worker = new MediaBlobMigrationWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            resolver,
+            Options.Create(new MediaBlobMigrationOptions
+            {
+                Enabled = true,
+                Interval = TimeSpan.FromMinutes(1),
+                BatchSize = 100
+            }),
+            _loggerFactory.CreateLogger<MediaBlobMigrationWorker>(),
+            metrics);
+
+        var migrated = await worker.SweepAsync(TestContext.Current.CancellationToken);
+        Assert.True(migrated >= 1);
+
+        (string Instrument, double Value)[] measurementSnapshot;
+        lock (measurements)
+            measurementSnapshot = [.. measurements];
+        Activity[] activitySnapshot;
+        lock (activities)
+            activitySnapshot = [.. activities];
+        Assert.Contains(measurementSnapshot, m =>
+            m.Instrument == "csssg.media.migration.sweeps" && Math.Abs(m.Value - 1d) < 0.0001);
+        Assert.Contains(measurementSnapshot, m => m is
+        {
+            Instrument: "csssg.media.migration.migrated_blobs",
+            Value: >= 1
+        });
+        Assert.Contains(activitySnapshot, activity => activity.DisplayName == "media.migration.sweep");
+        Assert.Contains(activitySnapshot, activity =>
+            activity.DisplayName == "repo.media.migration.sweep"
+            && Equals(activity.GetTagItem("csssg.result"), "success"));
+    }
+
+    [Fact]
+    public async Task TestMigrationWorker_RecordsFailedBlobMetric()
+    {
+        await using var db = _contextFactory();
+        var (_, user) = await _nextUserAsync(db);
+        var missingLocation = _blobLocation(Guid.CreateVersion7());
+        var slug = $"migrate-missing-{_nextFileId}.a";
+        var created = await db.CreateNewMediaAsync(user.RequireUid(), slug,
+            new MObject("a/a", missingLocation, 1), TestContext.Current.CancellationToken);
+        created.RequireSuccess(_logger, "create-media-missing-source");
+
+        var metrics = TestMetrics.Create();
+        long failedCount = 0;
+        long sweeps = 0;
+        using var meterListener = new MeterListener();
+        meterListener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (ReferenceEquals(instrument.Meter, metrics.Meter))
+                listener.EnableMeasurementEvents(instrument);
+        };
+        meterListener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
+        {
+            switch (instrument.Name)
+            {
+                case "csssg.media.migration.failed_blobs":
+                    Interlocked.Add(ref failedCount, value);
+                    break;
+                case "csssg.media.migration.sweeps":
+                    Interlocked.Add(ref sweeps, value);
+                    break;
+            }
+        });
+        meterListener.Start();
+
+        using var s3 = _makeS3Handler();
+#pragma warning disable CS0618 // legacy handler is exercised by the migration test
+        var resolver = new Resolver([s3, new DbStorageHandler()], _loggerFactory.CreateLogger<Resolver>());
+#pragma warning restore CS0618
+        var services = new ServiceCollection();
+        services.AddSingleton(_loggerFactory);
+        services.AddScoped(_ => _contextFactory());
+        await using var provider = services.BuildServiceProvider();
+        var worker = new MediaBlobMigrationWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            resolver,
+            Options.Create(new MediaBlobMigrationOptions
+            {
+                Enabled = true,
+                Interval = TimeSpan.FromMinutes(1),
+                BatchSize = 100
+            }),
+            _loggerFactory.CreateLogger<MediaBlobMigrationWorker>(),
+            metrics);
+
+        _ = await worker.SweepAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, sweeps);
+        Assert.True(failedCount >= 1, $"expected at least one failed blob, got {failedCount}");
     }
 
 #pragma warning disable CS0618 // legacy handler is exercised by the migration test

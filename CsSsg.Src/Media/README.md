@@ -95,6 +95,10 @@ drained; after that it can be removed from `Features`.
 
 `MediaBlobGc` remains responsible for abandoned writes and orphaned blobs across both handlers.
 
+Migration exposes `csssg.media.migration.sweeps`, `csssg.media.migration.migrated_blobs`,
+`csssg.media.migration.failed_blobs`, and `csssg.media.migration.failures` metrics plus
+`media.migration.sweep` / `repo.media.migration.sweep` spans for monitoring background progress and failures.
+
 ## Local development with Garage
 
 [Garage](https://garagehq.deuxfleurs.fr/) is a lightweight self-hosted S3-compatible server that works well for
