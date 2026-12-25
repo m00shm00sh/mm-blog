@@ -56,6 +56,10 @@ collector. Logs are not exported over OTLP; existing logs are correlated with tr
 | `csssg.media.gc.sweeps` | counter | none |
 | `csssg.media.gc.deleted_blobs` | counter | none |
 | `csssg.media.gc.failures` | counter | none |
+| `csssg.media.migration.sweeps` | counter | none |
+| `csssg.media.migration.migrated_blobs` | counter | none |
+| `csssg.media.migration.failed_blobs` | counter | none |
+| `csssg.media.migration.failures` | counter | none |
 
 Cardinality budgets:
 
@@ -68,6 +72,7 @@ Cardinality budgets:
 | `csssg.media.uploads` | 16 |
 | `csssg.media.upload.bytes` | 16 |
 | `csssg.media.gc.*` | 1 each |
+| `csssg.media.migration.*` | 1 each |
 
 Allowed tag values:
 

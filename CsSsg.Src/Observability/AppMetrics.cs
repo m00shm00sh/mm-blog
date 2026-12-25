@@ -32,6 +32,14 @@ internal sealed class AppMetrics
             "Media blobs deleted by the garbage collector.");
         MediaGcFailures = Meter.CreateCounter<long>("csssg.media.gc.failures", "{failure}",
             "Failed media blob garbage-collection sweeps.");
+        MediaMigrationSweeps = Meter.CreateCounter<long>("csssg.media.migration.sweeps", "{sweep}",
+            "Media blob migration sweeps.");
+        MediaMigrationMigratedBlobs = Meter.CreateCounter<long>("csssg.media.migration.migrated_blobs", "{blob}",
+            "Media blobs migrated from legacy database storage to object storage.");
+        MediaMigrationFailedBlobs = Meter.CreateCounter<long>("csssg.media.migration.failed_blobs", "{blob}",
+            "Individual media blob migration attempts that failed or could not proceed.");
+        MediaMigrationFailures = Meter.CreateCounter<long>("csssg.media.migration.failures", "{failure}",
+            "Failed media blob migration sweeps.");
     }
 
     internal Meter Meter { get; }
@@ -53,4 +61,12 @@ internal sealed class AppMetrics
     internal Counter<long> MediaGcDeletedBlobs { get; }
 
     internal Counter<long> MediaGcFailures { get; }
+
+    internal Counter<long> MediaMigrationSweeps { get; }
+
+    internal Counter<long> MediaMigrationMigratedBlobs { get; }
+
+    internal Counter<long> MediaMigrationFailedBlobs { get; }
+
+    internal Counter<long> MediaMigrationFailures { get; }
 }

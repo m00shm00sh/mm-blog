@@ -79,7 +79,11 @@ internal static class TelemetryAllowlist
             ["csssg.media.upload.bytes"] = 16,
             ["csssg.media.gc.sweeps"] = 1,
             ["csssg.media.gc.deleted_blobs"] = 1,
-            ["csssg.media.gc.failures"] = 1
+            ["csssg.media.gc.failures"] = 1,
+            ["csssg.media.migration.sweeps"] = 1,
+            ["csssg.media.migration.migrated_blobs"] = 1,
+            ["csssg.media.migration.failed_blobs"] = 1,
+            ["csssg.media.migration.failures"] = 1
         };
 
     internal static bool IsAllowedSpanAttribute(string name) => SpanAttributes.Contains(name);

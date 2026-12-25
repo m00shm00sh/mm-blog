@@ -1,6 +1,10 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+
 using Microsoft.Extensions.Options;
 
 using CsSsg.Src.Db;
+using CsSsg.Src.Observability;
 using CsSsg.Src.SharedTypes;
 
 namespace CsSsg.Src.Media;
@@ -8,6 +12,7 @@ namespace CsSsg.Src.Media;
 /// <summary>
 /// Configuration for the background migration of legacy database media blobs to S3 storage.
 /// </summary>
+[SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Global")]
 internal sealed class MediaBlobMigrationOptions
 {
     public bool Enabled { get; set; } = true;
@@ -25,13 +30,16 @@ internal sealed class MediaBlobMigrationOptions
 /// restart after crashes: every write is journaled before touching storage and every location swap is
 /// conditional on the revision still pointing at the old location.
 /// </summary>
+[SuppressMessage("ReSharper", "ReplaceWithPrimaryConstructorParameter")]
 internal sealed class MediaBlobMigrationWorker(
     IServiceScopeFactory scopeFactory,
     Resolver resolver,
     IOptions<MediaBlobMigrationOptions> options,
-    ILogger<MediaBlobMigrationWorker> logger) : BackgroundService
+    ILogger<MediaBlobMigrationWorker> logger,
+    AppMetrics metrics) : BackgroundService
 {
     private readonly MediaBlobMigrationOptions _options = options.Value;
+    private readonly AppMetrics _metrics = metrics;
 #pragma warning disable CS0618 // legacy handler is retained specifically for migration and rollback
     private const string LegacyPrefix = DbStorageHandler.Prefix;
 #pragma warning restore CS0618
@@ -85,16 +93,44 @@ internal sealed class MediaBlobMigrationWorker(
     private IStorageHandler? FindDestination()
         => resolver.FindStoreHandler(new BlobStoreRequest(0, "application/octet-stream"), LegacyPrefix);
 
+    [SuppressMessage("ReSharper", "ExplicitCallerInfoArgument")]
     internal async Task<int> SweepAsync(CancellationToken token)
     {
-        var destination = FindDestination();
-        if (destination is null)
-            return 0;
+        using var activity = AppTelemetry.ActivitySource.StartActivity("media.migration.sweep");
+        _metrics.MediaMigrationSweeps.Add(1);
 
-        using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var conns = new StorageConnections(db);
-        return await MigrateBatchAsync(resolver, conns, destination, _options.BatchSize, logger, token);
+        try
+        {
+            using var operation = RepositoryOperation.Start("repo.media.migration.sweep", "update");
+            var destination = FindDestination();
+            if (destination is null)
+            {
+                operation.SetResult("success");
+                activity?.SetTag("csssg.result", "success");
+                return 0;
+            }
+
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var conns = new StorageConnections(db);
+            var migrated = await MigrateBatchAsync(resolver, conns, destination, _options.BatchSize, logger,
+                token, _metrics);
+            operation.SetResult("success");
+            activity?.SetTag("csssg.result", "success");
+            return migrated;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            activity?.SetTag("csssg.result", "cancelled");
+            throw;
+        }
+        catch
+        {
+            _metrics.MediaMigrationFailures.Add(1);
+            activity?.SetTag("csssg.result", "error");
+            activity?.SetStatus(ActivityStatusCode.Error);
+            throw;
+        }
     }
 
     /// <summary>
@@ -102,10 +138,10 @@ internal sealed class MediaBlobMigrationWorker(
     /// on the next pass; rows are never revisited within the same pass to avoid spinning.
     /// </summary>
     internal static async Task<int> MigrateBatchAsync(Resolver resolver, StorageConnections conns,
-        IStorageHandler destination, int batchSize, ILogger logger, CancellationToken token)
+        IStorageHandler destination, int batchSize, ILogger logger, CancellationToken token,
+        AppMetrics? metrics = null)
     {
-        if (batchSize <= 0)
-            throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
 
         var migrated = 0;
         var afterRevisionId = Guid.Empty;
@@ -122,8 +158,20 @@ internal sealed class MediaBlobMigrationWorker(
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    if (await MigrateOneAsync(resolver, conns, destination, row, logger, token))
-                        migrated++;
+                    switch (await MigrateOneAsync(resolver, conns, destination, row, logger, token))
+                    {
+                        case MigrationOutcome.Migrated:
+                            migrated++;
+                            metrics?.MediaMigrationMigratedBlobs.Add(1);
+                            break;
+                        case MigrationOutcome.Failed:
+                            metrics?.MediaMigrationFailedBlobs.Add(1);
+                            break;
+                        case MigrationOutcome.Skipped:
+                            break;
+                        default:
+                            throw new InvalidOperationException("unexpected migration outcome");
+                    }
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -131,6 +179,7 @@ internal sealed class MediaBlobMigrationWorker(
                 }
                 catch (Exception ex)
                 {
+                    metrics?.MediaMigrationFailedBlobs.Add(1);
                     MediaBlobMigrationLogging.LogMigrationFailed(logger, row.Location, ex);
                 }
             }
@@ -141,14 +190,21 @@ internal sealed class MediaBlobMigrationWorker(
         return migrated;
     }
 
-    private static async Task<bool> MigrateOneAsync(Resolver resolver, StorageConnections conns,
+    private enum MigrationOutcome
+    {
+        Migrated,
+        Skipped,
+        Failed
+    }
+
+    private static async Task<MigrationOutcome> MigrateOneAsync(Resolver resolver, StorageConnections conns,
         IStorageHandler destination, MediaMigrationRow row, ILogger logger, CancellationToken token)
     {
         var fetched = await resolver.FetchBlobAsync(conns, row.Location, token);
         var sourceStream = fetched.Case switch
         {
             Stream s => s,
-            Failure f => null,
+            Failure => null,
             _ => throw new InvalidOperationException("unexpected state: fetched == bottom")
         };
         if (sourceStream is null)
@@ -156,7 +212,7 @@ internal sealed class MediaBlobMigrationWorker(
             var failure = (Failure)fetched.Case;
             if (failure != Failure.NotFound)
                 MediaBlobMigrationLogging.LogSourceFetchFailed(logger, row.Location, failure);
-            return false;
+            return MigrationOutcome.Failed;
         }
 
         var buffer = new MemoryStream(Math.Max(0, row.ContentLength));
@@ -181,7 +237,7 @@ internal sealed class MediaBlobMigrationWorker(
                 MediaBlobMigrationLogging.LogSaveFailed(logger, row.Location, savedFailure);
                 // The pending-write journal row is intentionally left for the garbage collector: a failed write
                 // may still have created the object before failing.
-                return false;
+                return MigrationOutcome.Failed;
             }
             var newLocation = (string)saved.Case;
 
@@ -192,18 +248,18 @@ internal sealed class MediaBlobMigrationWorker(
                 // and let the journal collector handle any delete failure.
                 var results = await resolver.DeleteBlobsAsync(conns, [newLocation], token);
                 await conns.DbContext.RemoveCompletedInflightBlobsAsync(results, token);
-                return false;
+                return MigrationOutcome.Skipped;
             }
 
             if (await conns.DbContext.IsLocationReferencedAsync(row.Location, token))
             {
                 // The old blob is still used by another revision; the GC will clear the pending-delete record.
-                return true;
+                return MigrationOutcome.Migrated;
             }
 
             var deleteResults = await resolver.DeleteBlobsAsync(conns, [row.Location], token);
             await conns.DbContext.RemoveCompletedInflightBlobsAsync(deleteResults, token);
-            return true;
+            return MigrationOutcome.Migrated;
         }
     }
 }
