@@ -31,7 +31,8 @@ internal sealed class S3LabelSyncWorker(
                     Label = instance.Label,
                     Region = instance.Region,
                     Bucket = instance.Bucket,
-                    ServiceUrl = instance.ServiceUrl
+                    ServiceUrl = instance.ServiceUrl,
+                    Prefix = instance.Prefix
                 }, cancellationToken);
             }
             S3LabelSyncLogging.LogSynced(logger, resolved.Instances.Count);

@@ -69,6 +69,7 @@ public partial class ApiTests
             Assert.Null(labelRow.Region);
             Assert.Equal(_garageFixture.ServiceUrl, labelRow.ServiceUrl);
             Assert.Equal(GarageFixture.Bucket, labelRow.Bucket);
+            Assert.Equal(S3StorageOptions.DefaultPrefix, labelRow.Prefix);
 
             await using (var fetched = (await resolver.FetchBlobAsync(conns, location,
                              TestContext.Current.CancellationToken)).RequireSuccess(_logger, "s3-fetch"))
@@ -105,6 +106,47 @@ public partial class ApiTests
             await db.RemoveInflightBlobsAsync([location], TestContext.Current.CancellationToken);
         }
         _ = saveName;
+    }
+
+    [Fact]
+    public async Task TestS3Storage_UsesConfiguredObjectPrefix()
+    {
+        await using var db = _contextFactory();
+        var options = _makeS3Options();
+        options.Label = $"prefixed-{_nextFileId}";
+        options.Prefix = "media-assets";
+        using var s3 = new S3StorageHandler(Options.Create(options),
+            _loggerFactory.CreateLogger<S3StorageHandler>());
+        var resolver = new Resolver([s3], _loggerFactory.CreateLogger<Resolver>());
+        var conns = new StorageConnections(db);
+        var token = TestContext.Current.CancellationToken;
+        var data = new byte[] { 1, 2, 3 };
+
+        var saved = await resolver.SaveBlobAsync(conns,
+            new BlobStoreRequest(data.Length, "a/a"), new MemoryStream(data), token);
+        var location = saved.RequireSuccess(_logger, "s3-save-prefixed");
+        var id = Guid.Parse(location[(location.LastIndexOf(':') + 1)..]);
+        var labelRow = await db.S3Labels.AsNoTracking()
+            .SingleAsync(l => l.Label == options.Label, token);
+        Assert.Equal("media-assets", labelRow.Prefix);
+
+        using (var client = S3StorageHandler.CreateClient(options))
+        {
+            var metadata = await client.GetObjectMetadataAsync(new Amazon.S3.Model.GetObjectMetadataRequest
+            {
+                BucketName = GarageFixture.Bucket,
+                Key = $"media-assets/{id:D}"
+            }, token);
+            Assert.Equal(data.Length, metadata.ContentLength);
+        }
+
+        await using (var fetched = (await resolver.FetchBlobAsync(conns, location, token))
+                         .RequireSuccess(_logger, "s3-fetch-prefixed"))
+            Assert.Equal(data, await fetched.SaveToArrayAsync(token));
+
+        var deleted = Assert.Single(await resolver.DeleteBlobsAsync(conns, [location], token));
+        Assert.Equal(default, deleted.Item2);
+        await db.RemoveInflightBlobsAsync([location], token);
     }
 
     [Fact]
@@ -174,6 +216,7 @@ public partial class ApiTests
         var mismatchedOptions = _makeS3Options();
         mismatchedOptions.ServiceUrl = "http://127.0.0.1:1";
         mismatchedOptions.Bucket = GarageFixture.SecondaryBucket;
+        mismatchedOptions.Prefix = "wrong-prefix";
         using var reader = new S3StorageHandler(Options.Create(mismatchedOptions),
             _loggerFactory.CreateLogger<S3StorageHandler>());
         var readerResolver = new Resolver([reader], _loggerFactory.CreateLogger<Resolver>());
@@ -194,6 +237,7 @@ public partial class ApiTests
         Assert.Null(labelRow.Region);
         Assert.Equal(_garageFixture.ServiceUrl, labelRow.ServiceUrl);
         Assert.Equal(GarageFixture.Bucket, labelRow.Bucket);
+        Assert.Equal(S3StorageOptions.DefaultPrefix, labelRow.Prefix);
 
         var deleted = (await readerResolver.DeleteBlobsAsync(conns, [location, location2], token)).ToList();
         Assert.All(deleted, r => Assert.Equal(default, r.Item2));
@@ -217,7 +261,7 @@ public partial class ApiTests
             await client.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
             {
                 BucketName = GarageFixture.Bucket,
-                Key = id.ToString("D"),
+                Key = $"{S3StorageOptions.DefaultPrefix}/{id:D}",
                 InputStream = new MemoryStream(data),
                 UseChunkEncoding = false
             }, token);

@@ -26,6 +26,10 @@ public partial class AppDbContext
             entity.Property(e => e.ServiceUrl)
                 .HasMaxLength(512)
                 .HasColumnName("service_url");
+            entity.Property(e => e.Prefix)
+                .HasMaxLength(255)
+                .HasDefaultValue("media")
+                .HasColumnName("prefix");
         });
     }
 }

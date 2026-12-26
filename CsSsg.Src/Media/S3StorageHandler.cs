@@ -91,17 +91,18 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
             row.Region,
             row.Bucket,
             row.ServiceUrl,
+            row.Prefix,
             // Credentials stay configuration/secrets-only; the immutable row supplies region or service URL + bucket.
             configured.AccessKey,
             configured.SecretKey,
             configured.SessionToken);
 
     private static ResolvedEffective FromRow(S3Label row)
-        => new(row.Label, row.Region, row.Bucket, row.ServiceUrl, null, null, null);
+        => new(row.Label, row.Region, row.Bucket, row.ServiceUrl, row.Prefix, null, null, null);
 
     private static ResolvedEffective FromConfigured(S3StorageOptions.ResolvedInstance configured)
         => new(configured.Label, configured.Region, configured.Bucket, configured.ServiceUrl,
-            configured.AccessKey, configured.SecretKey, configured.SessionToken);
+            configured.Prefix, configured.AccessKey, configured.SecretKey, configured.SessionToken);
 
     private async Task<ResolvedEffective?> ResolveLabelAsync(AppDbContext db, string label,
         CancellationToken token)
@@ -127,19 +128,36 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
             Label = configured.Label,
             Region = configured.Region,
             Bucket = configured.Bucket,
-            ServiceUrl = configured.ServiceUrl
+            ServiceUrl = configured.ServiceUrl,
+            Prefix = configured.Prefix
         }, token);
     }
 
-    private static string ObjectKey(Guid id)
-        => id.ToString("D");
-
-    private static bool TryParseKey(string? key, out Guid id)
+    private static string ObjectKey(ResolvedEffective instance, Guid id)
     {
-        if (!string.IsNullOrEmpty(key))
-            return Guid.TryParse(key, out id);
-        id = Guid.Empty;
-        return false;
+        var name = id.ToString("D");
+        return instance.ObjectPrefix.Length == 0 ? name : $"{instance.ObjectPrefix}/{name}";
+    }
+
+    private static bool TryParseKey(ResolvedEffective instance, string? key, out Guid id)
+    {
+        if (string.IsNullOrEmpty(key))
+        {
+            id = Guid.Empty;
+            return false;
+        }
+        var value = key;
+        if (instance.ObjectPrefix.Length != 0)
+        {
+            var prefix = $"{instance.ObjectPrefix}/";
+            if (!value.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                id = Guid.Empty;
+                return false;
+            }
+            value = value[prefix.Length..];
+        }
+        return Guid.TryParse(value, out id);
     }
 
     public bool CanHandleUri(string uri)
@@ -176,7 +194,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
             var response = await client.GetObjectAsync(new GetObjectRequest
             {
                 BucketName = instance.Bucket,
-                Key = ObjectKey(id)
+                Key = ObjectKey(instance, id)
             }, token);
             return new ObjectStream(response);
         }
@@ -207,7 +225,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
         // The durable row is authoritative and immutable; configured credentials are combined with its locator.
         var instance = await ResolveLabelAsync(conns.DbContext, label, token) ?? FromConfigured(configured);
         var client = GetClient(instance);
-        var key = ObjectKey(saveName);
+        var key = ObjectKey(instance, saveName);
 
         // Check first for services that do not implement conditional PutObject; the IfNoneMatch below still
         // closes the race on AWS S3 and other compliant implementations.
@@ -278,7 +296,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
                 await client.GetObjectMetadataAsync(new GetObjectMetadataRequest
                 {
                     BucketName = resolved.Bucket,
-                    Key = ObjectKey(id)
+                    Key = ObjectKey(resolved, id)
                 }, token);
             }
             catch (AmazonS3Exception ex) when (IsNotFound(ex))
@@ -298,7 +316,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
                 await client.DeleteObjectAsync(new DeleteObjectRequest
                 {
                     BucketName = resolved.Bucket,
-                    Key = ObjectKey(id)
+                    Key = ObjectKey(resolved, id)
                 }, token);
                 results.Add((uri, default));
             }
@@ -331,6 +349,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
                     response = await client.ListObjectsV2Async(new ListObjectsV2Request
                     {
                         BucketName = instance.Bucket,
+                        Prefix = instance.ObjectPrefix.Length == 0 ? null : $"{instance.ObjectPrefix}/",
                         ContinuationToken = continuationToken
                     }, token);
                 }
@@ -344,7 +363,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
                 {
                     if (createdBefore is { } cutoff && item.LastModified >= cutoff)
                         continue;
-                    if (!TryParseKey(item.Key, out var id))
+                    if (!TryParseKey(instance, item.Key, out var id))
                         continue;
                     yield return LocationFor(instance.Label, id);
                 }
@@ -474,6 +493,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
         string? Region,
         string Bucket,
         string? ServiceUrl,
+        string ObjectPrefix,
         string? AccessKey,
         string? SecretKey,
         string? SessionToken);

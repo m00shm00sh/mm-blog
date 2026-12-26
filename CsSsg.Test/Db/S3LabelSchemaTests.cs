@@ -37,7 +37,8 @@ public class S3LabelSchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
                 reader.GetString(3)));
         }
 
-        Assert.Equal(["label", "region", "bucket", "service_url"], columns.Select(c => c.Name).ToArray());
+        Assert.Equal(["label", "region", "bucket", "service_url", "prefix"],
+            columns.Select(c => c.Name).ToArray());
         Assert.Equal(64, columns.Single(c => c.Name == "label").Length);
         Assert.Equal("NO", columns.Single(c => c.Name == "label").Nullable);
         Assert.Equal(64, columns.Single(c => c.Name == "region").Length);
@@ -46,6 +47,8 @@ public class S3LabelSchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
         Assert.Equal("NO", columns.Single(c => c.Name == "bucket").Nullable);
         Assert.Equal(512, columns.Single(c => c.Name == "service_url").Length);
         Assert.Equal("YES", columns.Single(c => c.Name == "service_url").Nullable);
+        Assert.Equal(255, columns.Single(c => c.Name == "prefix").Length);
+        Assert.Equal("NO", columns.Single(c => c.Name == "prefix").Nullable);
         Assert.DoesNotContain(columns, c => c.Name.Contains("secret", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(columns, c => c.Name.Contains("token", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(columns, c => c.Name.Contains("credential", StringComparison.OrdinalIgnoreCase));
@@ -62,7 +65,8 @@ public class S3LabelSchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
         {
             Label = label,
             ServiceUrl = "http://example.invalid:9000",
-            Bucket = "original"
+            Bucket = "original",
+            Prefix = "original-prefix"
         }, token);
 
         // Conflict is a no-op and does not rewrite the existing row.
@@ -71,13 +75,15 @@ public class S3LabelSchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
         {
             Label = label,
             Region = "region-b",
-            Bucket = "changed"
+            Bucket = "changed",
+            Prefix = "changed-prefix"
         }, token);
         var stored = await db.FindS3LabelAsync(label, token);
         Assert.NotNull(stored);
         Assert.Null(stored.Region);
         Assert.Equal("http://example.invalid:9000", stored.ServiceUrl);
         Assert.Equal("original", stored.Bucket);
+        Assert.Equal("original-prefix", stored.Prefix);
 
         // Neither or both region/service_url violate the locator constraint.
         await Assert.ThrowsAsync<PostgresException>(async () => await db.Database.ExecuteSqlAsync(
@@ -97,6 +103,15 @@ public class S3LabelSchemaTests(PostgresFixture fixture) : IClassFixture<Postgre
             Bucket = "other-bucket"
         }, token);
         Assert.NotNull(await db.FindS3LabelAsync(otherLabel, token));
+
+        // Direct inserts that omit prefix get the database default of "media".
+        var defaultPrefixLabel = $"default-prefix-{Guid.CreateVersion7():N}"[..32];
+        await db.Database.ExecuteSqlAsync(
+            $"INSERT INTO s3_labels (label, region, bucket) VALUES ({defaultPrefixLabel}, 'region-a', 'b')",
+            token);
+        var defaulted = await db.FindS3LabelAsync(defaultPrefixLabel, token);
+        Assert.NotNull(defaulted);
+        Assert.Equal("media", defaulted.Prefix);
 
         var exception = await Assert.ThrowsAsync<PostgresException>(
             async () => await db.Database.ExecuteSqlAsync(

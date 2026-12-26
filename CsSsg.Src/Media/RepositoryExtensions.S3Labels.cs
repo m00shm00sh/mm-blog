@@ -31,8 +31,8 @@ internal static partial class RepositoryExtensions
         internal Task<int> InsertS3LabelIfMissingAsync(S3Label label, CancellationToken token)
             => ctx.Database.ExecuteSqlInterpolatedAsync(
                 $"""
-                 INSERT INTO s3_labels (label, region, bucket, service_url)
-                 VALUES ({label.Label}, {label.Region}, {label.Bucket}, {label.ServiceUrl})
+                 INSERT INTO s3_labels (label, region, bucket, service_url, prefix)
+                 VALUES ({label.Label}, {label.Region}, {label.Bucket}, {label.ServiceUrl}, {label.Prefix})
                  ON CONFLICT (label) DO NOTHING
                  """, token);
     }

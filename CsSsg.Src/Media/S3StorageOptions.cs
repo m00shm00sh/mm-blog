@@ -59,6 +59,12 @@ public class S3StorageInstanceOptions
 
     /// <summary>Optional session token for temporary credentials.</summary>
     public string? SessionToken { get; set; }
+
+    /// <summary>
+    /// Object-key prefix inside the bucket. Defaults to <c>media</c>; an empty string places objects at the
+    /// bucket root. Leading/trailing slashes are normalized away.
+    /// </summary>
+    public string? Prefix { get; set; }
 }
 
 /// <summary>
@@ -77,6 +83,7 @@ public class S3StorageInstanceOptions
 public sealed class S3StorageOptions : S3StorageInstanceOptions
 {
     public const string SectionName = "S3";
+    internal const string DefaultPrefix = "media";
 
     /// <summary>Label of the instance used for new saves and for legacy unlabeled locations.</summary>
     public string? DefaultInstance { get; set; }
@@ -102,7 +109,8 @@ public sealed class S3StorageOptions : S3StorageInstanceOptions
         string? ServiceUrl,
         string? AccessKey,
         string? SecretKey,
-        string? SessionToken);
+        string? SessionToken,
+        string Prefix);
 
     internal sealed record ResolvedConfiguration(
         IReadOnlyDictionary<string, ResolvedInstance> Instances,
@@ -117,6 +125,9 @@ public sealed class S3StorageOptions : S3StorageInstanceOptions
             : !string.IsNullOrWhiteSpace(topLevelValue) ? topLevelValue.Trim()
             : null;
 
+    private static string NormalizePrefix(string? prefix)
+        => prefix is null ? DefaultPrefix : prefix.Trim().Trim('/');
+
     internal ResolvedConfiguration Resolve()
     {
         var defaults = new ResolvedInstance(
@@ -126,7 +137,8 @@ public sealed class S3StorageOptions : S3StorageInstanceOptions
             ServiceUrl: Pick(ServiceUrl, null),
             AccessKey: AccessKey?.Trim(),
             SecretKey: SecretKey?.Trim(),
-            SessionToken: SessionToken?.Trim());
+            SessionToken: SessionToken?.Trim(),
+            Prefix: NormalizePrefix(Prefix));
 
         var resolved = new Dictionary<string, ResolvedInstance>(StringComparer.Ordinal);
         if (Instances.Count == 0)
@@ -154,7 +166,8 @@ public sealed class S3StorageOptions : S3StorageInstanceOptions
                 ServiceUrl: Pick(instance.ServiceUrl, defaults.ServiceUrl),
                 AccessKey: Pick(instance.AccessKey, defaults.AccessKey),
                 SecretKey: Pick(instance.SecretKey, defaults.SecretKey),
-                SessionToken: Pick(instance.SessionToken, defaults.SessionToken));
+                SessionToken: Pick(instance.SessionToken, defaults.SessionToken),
+                Prefix: instance.Prefix is null ? defaults.Prefix : NormalizePrefix(instance.Prefix));
             ValidateInstance(merged);
             resolved[label] = merged;
         }

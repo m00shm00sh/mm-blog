@@ -27,17 +27,19 @@ Options under `S3`:
 | `ServiceUrl` (alias `Endpoint`) | Custom S3-compatible endpoint. Set exactly one of `Region` or `ServiceUrl`; Garage and testing mocks use `ServiceUrl`. Part of the durable label mapping. |
 | `AccessKey` / `SecretKey` (aliases `AccessKeyId` / `SecretAccessKey`) | Optional explicit credentials. Set both together; when omitted the AWS SDK default credential chain is used. |
 | `SessionToken` | Optional token for temporary credentials. |
+| `Prefix` | Object-key prefix inside the bucket. Defaults to `media`; set `""` for bucket root. Stored with the label. |
 | `DefaultInstance` | Label used for new saves and for legacy unlabeled locations. |
 | `Instances` | Optional map of named instances keyed by label; each entry accepts all of the options above. |
 
 Stored locations encode the instance label and blob UUID as `s3:<label>:<uuid>` (legacy
-`s3:<uuid>` locations remain readable through `DefaultInstance`). The object key is always the UUID.
+`s3:<uuid>` locations remain readable through `DefaultInstance`). The object key is `<prefix>/<uuid>`, where
+`Prefix` defaults to `media` (for example `media/01a2...`).
 The label is backed by a row in the `s3_labels` table (primary key `label VARCHAR(64)`) with columns
-`region` (nullable), `bucket` (required), and `service_url` (nullable). A database check constraint requires
-exactly one of `region` or `service_url` to be non-null:
+`region` (nullable), `bucket` (required), `service_url` (nullable), and `prefix` (required, default `media`).
+A database check constraint requires exactly one of `region` or `service_url` to be non-null:
 
-- Actual AWS S3 instances use `(region, bucket)`.
-- Garage, testing mocks, and other S3-compatible endpoints use `(service_url, bucket)`.
+- Actual AWS S3 instances use `(region, bucket, prefix)`.
+- Garage, testing mocks, and other S3-compatible endpoints use `(service_url, bucket, prefix)`.
 
 Credentials (`AccessKey`, `SecretKey`, `SessionToken`, or the AWS default chain) remain configuration/secrets-only
 and are never stored in the database.
@@ -46,7 +48,7 @@ Path-style addressing is derived in code rather than configured: a label with a 
 addressing, while a label using `region` uses standard virtual-hosted-style AWS endpoints.
 
 Configured labels are inserted into `s3_labels` at startup and on save if missing. `s3_labels` rows are immutable
-(database updates are rejected by a trigger), so an existing label keeps its original region/service URL and bucket
+(database updates are rejected by a trigger), so an existing label keeps its original region/service URL, bucket, and prefix
 mapping; changing those values in configuration does not repoint it—register a new label instead.
 
 Multiple bucket/region instances can share top-level connection defaults:
