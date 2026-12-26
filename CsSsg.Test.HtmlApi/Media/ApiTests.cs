@@ -21,7 +21,7 @@ using static CsSsg.Test.HtmlApi.Http.RequestUtils;
 
 namespace CsSsg.Test.HtmlApi.Media;
 
-public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>
+public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>, IClassFixture<GarageFixture>
 {
     #region scaffolding
 
@@ -33,11 +33,11 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
     private static int _userCounter;
     private static int _postCounter;
 
-    public ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture,
+    public ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture, GarageFixture garageFixture,
         ITestOutputHelper outputHelper)
     {
         _dbFixture = fixture;
-        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture);
+        var factory = new WebAppFactory(outputHelper, fixture, hashingFixture, garageFixture);
         _client = factory.CreateClient(new WebApplicationFactoryClientOptions()
         {
             AllowAutoRedirect = false,

@@ -20,6 +20,7 @@
         <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
         <PackageReference Include="morelinq" Version="4.4.0" />
+        <PackageReference Include="Testcontainers" Version="4.17.0" />
         <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
         <!-- xUnit v3 defaults to Microsoft.Testing.Platform, which cannot run through VSTest
              on the .NET 10 SDK. Use the mtp-off variant so dotnet test/CI keep using VSTest. -->

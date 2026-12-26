@@ -71,14 +71,31 @@ builder.Services.AddScoped<StorageConnections>(sp =>
     new StorageConnections(sp.GetRequiredService<AppDbContext>()));
 builder.Services.AddSingleton<Features>(flags);
 // NOTE: order handler registrations by manual preference so that the first available is the best one
+flags.Gate(Features.S3MediaStorage, () =>
+{
+    builder.Services.AddOptions<S3StorageOptions>()
+        .Bind(builder.Configuration.GetSection(S3StorageOptions.SectionName))
+        .PostConfigure(o =>
+            builder.Configuration.GetSection("S3MediaStorage").Bind(o))
+        .Validate(o => o.TryValidate(out _), "S3 configuration is invalid: check instances, default, bucket, and credentials")
+        .ValidateOnStart();
+    builder.Services.AddSingleton<IStorageHandler, S3StorageHandler>();
+    builder.Services.AddHostedService<S3LabelSyncWorker>();
+});
+#pragma warning disable CS0618 // legacy database handler is kept for migration and legacy reads
 flags.Gate(Features.DbMediaStorage, () =>
     builder.Services.AddSingleton<IStorageHandler, DbStorageHandler>());
+#pragma warning restore CS0618
 builder.Services.AddSingleton<Resolver>();
 builder.Services.AddOptions<MediaBlobGcOptions>()
     .Bind(builder.Configuration.GetSection("MediaBlobGc"))
     .Validate(o => o.Interval > TimeSpan.Zero, "MediaBlobGc:Interval must be positive")
     .Validate(o => o.GracePeriod > TimeSpan.Zero, "MediaBlobGc:GracePeriod must be positive")
     .Validate(o => o.BatchSize > 0, "MediaBlobGc:BatchSize must be positive");
+builder.Services.AddOptions<MediaBlobMigrationOptions>()
+    .Bind(builder.Configuration.GetSection("MediaBlobMigration"))
+    .Validate(o => o.Interval > TimeSpan.Zero, "MediaBlobMigration:Interval must be positive")
+    .Validate(o => o.BatchSize > 0, "MediaBlobMigration:BatchSize must be positive");
 builder.Services.AddOptions<SearchOptions>()
     .Bind(builder.Configuration.GetSection(SearchOptions.SectionName))
     .Validate(o => o.DefaultLimit > 0, "Search:DefaultLimit must be positive")
@@ -127,6 +144,7 @@ builder.Services.AddHostedService<PostSearchEmbeddingWorker>();
 // The cleaner is storage-handler agnostic, so it must not be gated on any particular storage backend. It
 // exits immediately when the resolver has no handlers, so registering it unconditionally is safe.
 builder.Services.AddHostedService<MediaBlobGarbageCollector>();
+builder.Services.AddHostedService<MediaBlobMigrationWorker>();
 envGate.Gate(EnvironmentFeature.Dev, () =>
 {
     builder.Logging.AddConsole();

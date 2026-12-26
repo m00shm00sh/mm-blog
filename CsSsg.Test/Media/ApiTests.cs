@@ -28,7 +28,8 @@ using CsSsg.Test.User;
 
 namespace CsSsg.Test.Media;
 
-public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>
+public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHashingFixture>,
+    IClassFixture<GarageFixture>
 {
     #region Create media tests
 

@@ -14,6 +14,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<InflightBlob> InflightBlobs { get; set; }
 
+    public virtual DbSet<S3Label> S3Labels { get; set; }
+
     public virtual DbSet<MediaTag> MediaTags { get; set; }
 
     public virtual DbSet<MediaRevision> MediaRevisions { get; set; }
@@ -61,6 +63,7 @@ public partial class AppDbContext : DbContext
         ConfigureMediaModel(modelBuilder);
         ConfigureMediaBlobModel(modelBuilder);
         ConfigureInflightBlobModel(modelBuilder);
+        ConfigureS3LabelModel(modelBuilder);
         ConfigurePostModel(modelBuilder);
         ConfigureCommentModel(modelBuilder);
         ConfigureUserModel(modelBuilder);

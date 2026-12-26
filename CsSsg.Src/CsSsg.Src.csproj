@@ -7,6 +7,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="AWSSDK.S3" Version="4.1.100.2" />
         <PackageReference Include="EntityFrameworkCore.Exceptions.PostgreSQL" Version="10.0.2" />
         <PackageReference Include="EntityFrameworkCore.Locking" Version="0.6.1" />
         <PackageReference Include="EntityFrameworkCore.Locking.PostgreSQL" Version="0.6.1" />

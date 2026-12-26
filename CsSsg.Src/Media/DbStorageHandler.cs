@@ -9,6 +9,13 @@ namespace CsSsg.Src.Media;
 /// <summary>
 /// Stores blobs in the shared PostgreSQL database.
 /// </summary>
+/// <remarks>
+/// Deprecated: new media is stored through <see cref="S3StorageHandler"/> and
+/// <see cref="MediaBlobMigrationWorker"/> moves existing <c>media_blobs</c> rows to S3. This handler remains
+/// registered when the legacy <c>dbmediastorage</c> feature is enabled so old locations can still be read,
+/// deleted, garbage-collected, and migrated.
+/// </remarks>
+[Obsolete("Database media storage is deprecated; use S3 media storage. Retained for legacy reads and migration.")]
 [UsesDatabase]
 internal sealed class DbStorageHandler : IStorageHandler
 {
@@ -17,12 +24,10 @@ internal sealed class DbStorageHandler : IStorageHandler
     private static bool TryParseUri(string uri, out Guid id)
     {
         var toks = uri.Split(":");
-        if (toks is not [Prefix, _])
-        {
-            id = Guid.Empty;
-            return false;
-        }
-        return Guid.TryParse(toks[1], out id);
+        if (toks is [Prefix, _] && Guid.TryParse(toks[1], out id))
+            return true;
+        id = Guid.Empty;
+        return false;
     }
 
     public string StorageName => "DbMediaStorage";
@@ -47,7 +52,7 @@ internal sealed class DbStorageHandler : IStorageHandler
     {
         var pgConn = await conns.DbContext.GetPostgresConnectionAsync(token);
         var result = await pgConn.InsertMediaBlobAsync(saveName, data, token);
-        return result.Map(id => $"{Prefix}:{saveName}");
+        return result.Map(_ => $"{Prefix}:{saveName}");
     }
 
     public async Task<IEnumerable<(string, Failure)>> DeleteBlobsAsync(StorageConnections conns,

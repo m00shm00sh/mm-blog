@@ -38,8 +38,14 @@ public class Features : IFeatureGater
     /// </summary>
     [FeatureFlag] public const string JsonApi = "jsonapi";
     /// <summary>
-    /// This feature flags enables using the database for media storage.
+    /// This feature flag enables S3-compatible media storage.
     /// </summary>
+    [FeatureFlag] public const string S3MediaStorage = "s3mediastorage";
+
+    /// <summary>
+    /// Deprecated: enables the legacy database media storage (media_blobs) for reading, cleanup, and migration.
+    /// </summary>
+    [Obsolete("Database media storage is deprecated; use S3MediaStorage. Retained for migration and legacy reads.")]
     [FeatureFlag] public const string DbMediaStorage = "dbmediastorage";
 
     // use reflection to collect the [FeatureFlag] marked strings to create a lookup set

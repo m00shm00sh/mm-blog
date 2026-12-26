@@ -114,6 +114,15 @@
 - See [docs/observability.md](docs/observability.md) for metric names/tags, cardinality budgets, redaction
   rules, retention/access guidance, and the operational runbook.
 
+## Media storage:
+- Media blobs use an S3-compatible object store under the `s3mediastorage` feature flag; the legacy PostgreSQL
+  `media_blobs` backend (`dbmediastorage`) is deprecated and a background worker migrates existing blobs to S3.
+- S3 instance labels are persisted in the `s3_labels` table mapping each label to `(region, bucket)` for AWS S3
+  or `(service_url, bucket)` for Garage/testing mocks and custom S3-compatible endpoints; credentials stay in
+  configuration/secrets keyed by label and path-style addressing is derived from whether `service_url` is set.
+- Configure `S3` options for AWS S3 or any compatible endpoint, see
+  [CsSsg.Src/Media/README.md](CsSsg.Src/Media/README.md) for configuration, migration, and local development.
+
 ## Search:
 - Post search uses EF Core queries over `post_search_documents`: weighted English full-text `tsvector` search
   over `(title, contents)` plus `pgvector` cosine similarity, fused with reciprocal rank fusion after the

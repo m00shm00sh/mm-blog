@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using E = LanguageExt;
 
 using CsSsg.Src.Db;
@@ -22,13 +23,17 @@ internal record StorageConnections(AppDbContext DbContext);
 /// </summary>
 /// <param name="Size">blob length in bytes</param>
 /// <param name="ContentType">MIME type of the blob</param>
-internal readonly record struct BlobStoreRequest(long Size, string ContentType);
+/// <param name="InstanceLabel">
+/// optional storage instance label for handlers that route saves to multiple backends
+/// </param>
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global")]
+internal readonly record struct BlobStoreRequest(long Size, string ContentType, string? InstanceLabel = null);
 
 /// <summary>
 /// Marks the storage handler that uses the shared <see cref="StorageConnections"/> database connection.
 /// At most one registered handler may have this attribute.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Class)]
 internal sealed class UsesDatabaseAttribute : Attribute;
 
 /// <summary>
@@ -87,4 +92,21 @@ internal interface IStorageHandler
     /// </summary>
     IAsyncEnumerable<string> ListBlobsAsync(StorageConnections conns, DateTime? createdBefore,
         CancellationToken token);
+}
+
+/// <summary>
+/// Optional extension for handlers whose stored location includes request-routing metadata (for example an S3
+/// instance label) rather than always being <c>{Prefix}:{saveName}</c>.
+/// </summary>
+internal interface IRequestAwareStorageHandler : IStorageHandler
+{
+    /// <summary>
+    /// Computes and prepares the journaled location for a save, or <c>null</c> when the request cannot be
+    /// routed by this handler.
+    /// </summary>
+    Task<string?> GetBlobLocationAsync(StorageConnections conns, Guid saveName, BlobStoreRequest request,
+        CancellationToken token);
+
+    Task<E.Either<Failure, string>> InsertBlobAsync(StorageConnections conns, BlobStoreRequest request,
+        Guid saveName, Stream data, CancellationToken token);
 }
