@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 using CsSsg.Src.Db;
+using CsSsg.Src.Storage;
 
 namespace CsSsg.Src.Media;
 

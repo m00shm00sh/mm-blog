@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 /// <summary>
 /// Configuration for one named S3-compatible media storage instance.
@@ -85,8 +85,14 @@ public sealed class S3StorageOptions : S3StorageInstanceOptions
     public const string SectionName = "S3";
     internal const string DefaultPrefix = "media";
 
-    /// <summary>Label of the instance used for new saves and for legacy unlabeled locations.</summary>
+    /// <summary>Label of the instance used for new media saves and for legacy unlabeled locations.</summary>
     public string? DefaultInstance { get; set; }
+
+    /// <summary>
+    /// Label of the S3 instance used for static asset saves. Defaults to <c>static</c> and must be configured
+    /// as a separate instance label with prefix <c>static</c>.
+    /// </summary>
+    public string? StaticInstance { get; set; }
 
     /// <summary>Alias for <see cref="DefaultInstance"/>.</summary>
     public string? ActiveInstance

@@ -13,7 +13,7 @@ internal class WebAppFactory(
     : WebAppFactoryBase(outputHelper, dbFixture, hashingFixture, garageFixture)
 {
     protected override string FeatureFlags =>
-        string.Join(",", Features.JsonApi, Features.S3MediaStorage);
+        string.Join(",", Features.JsonApi, Features.S3Storage);
 
     protected override void ConfigureHost(IConfigurationBuilder configuration)
     {

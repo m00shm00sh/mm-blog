@@ -6,7 +6,7 @@ using NpgsqlTypes;
 using CsSsg.Src.Db;
 using CsSsg.Src.SharedTypes;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 using static RepositorySupport;
 
 internal static partial class RepositoryExtensions

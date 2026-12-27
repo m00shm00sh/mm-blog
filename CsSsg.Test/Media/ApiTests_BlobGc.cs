@@ -6,6 +6,7 @@ using Npgsql;
 using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.Observability;
 using CsSsg.Src.SharedTypes;
 using MObject = CsSsg.Src.Media.Object;
@@ -73,7 +74,7 @@ public partial class ApiTests
     }
 
     private async Task<int> _sweepAsync(AppDbContext db, DateTime cutoff)
-        => await MediaBlobGarbageCollector.CleanAsync(_makeResolver(), new StorageConnections(db), cutoff, 500,
+        => await StorageBlobGarbageCollector.CleanAsync(_makeResolver(), new StorageConnections(db), cutoff, 500,
             _logger, TestContext.Current.CancellationToken);
 
     private Resolver _resolver => _makeResolver();
@@ -122,18 +123,18 @@ public partial class ApiTests
         services.AddSingleton(_loggerFactory);
         services.AddScoped(_ => _contextFactory());
         await using var provider = services.BuildServiceProvider();
-        var options = Options.Create(new MediaBlobGcOptions
+        var options = Options.Create(new StorageBlobGcOptions
         {
             Enabled = true,
             Interval = TimeSpan.FromHours(1),
             GracePeriod = TimeSpan.FromHours(1),
             BatchSize = 500
         });
-        var collector = new MediaBlobGarbageCollector(
+        var collector = new StorageBlobGarbageCollector(
             provider.GetRequiredService<IServiceScopeFactory>(),
             _makeResolver(),
             options,
-            _loggerFactory.CreateLogger<MediaBlobGarbageCollector>(),
+            _loggerFactory.CreateLogger<StorageBlobGarbageCollector>(),
             metrics);
 
         await collector.SweepAsync(TestContext.Current.CancellationToken);
@@ -144,10 +145,10 @@ public partial class ApiTests
         Activity[] activitySnapshot;
         lock (activities)
             activitySnapshot = activities.ToArray();
-        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.media.gc.sweeps" && m.Value == 1);
-        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.media.gc.deleted_blobs"
+        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.storage.gc.sweeps" && m.Value == 1);
+        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.storage.gc.deleted_blobs"
                                                 && m.Value >= 1);
-        Assert.Contains(activitySnapshot, activity => activity.DisplayName == "media.gc.sweep");
+        Assert.Contains(activitySnapshot, activity => activity.DisplayName == "storage.gc.sweep");
     }
 
     [Fact]

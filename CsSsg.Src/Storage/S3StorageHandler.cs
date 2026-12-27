@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 using CsSsg.Src.Db;
 using CsSsg.Src.SharedTypes;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 /// <summary>
 /// Stores media blobs in one or more named S3-compatible object stores (AWS S3, Garage, MinIO, R2, ...).
@@ -52,7 +52,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
         _ownsProvidedClient = ownsProvidedClient;
     }
 
-    public string StorageName => "S3MediaStorage";
+    public string StorageName => "S3Storage";
 
     string IStorageHandler.Prefix => Prefix;
 

@@ -1,4 +1,4 @@
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 /// <summary>
 /// A row from the transient in-flight blob journal.

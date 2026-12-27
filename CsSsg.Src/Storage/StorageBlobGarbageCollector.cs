@@ -6,12 +6,12 @@ using CsSsg.Src.Db;
 using CsSsg.Src.Observability;
 using CsSsg.Src.SharedTypes;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 /// <summary>
-/// Configuration for the orphaned media blob sweep.
+/// Configuration for the orphaned storage blob sweep.
 /// </summary>
-internal sealed class MediaBlobGcOptions
+internal sealed class StorageBlobGcOptions
 {
     public bool Enabled { get; set; } = true;
 
@@ -32,27 +32,27 @@ internal sealed class MediaBlobGcOptions
 /// Periodically resolves entries in the transient in-flight blob journal. A record that is still present after
 /// the grace period is either an abandoned save or a delete whose storage step failed.
 /// </summary>
-internal sealed class MediaBlobGarbageCollector(
+internal sealed class StorageBlobGarbageCollector(
     IServiceScopeFactory scopeFactory,
     Resolver resolver,
-    IOptions<MediaBlobGcOptions> options,
-    ILogger<MediaBlobGarbageCollector> logger,
+    IOptions<StorageBlobGcOptions> options,
+    ILogger<StorageBlobGarbageCollector> logger,
     AppMetrics metrics) : BackgroundService
 {
-    private readonly MediaBlobGcOptions _options = options.Value;
+    private readonly StorageBlobGcOptions _options = options.Value;
     private readonly AppMetrics _metrics = metrics;
 
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
         if (!_options.Enabled)
         {
-            MediaBlobGcLogging.LogDisabled(logger);
+            StorageBlobGcLogging.LogDisabled(logger);
             return;
         }
 
         if (!resolver.HasHandlers)
         {
-            MediaBlobGcLogging.LogNoHandlers(logger);
+            StorageBlobGcLogging.LogNoHandlers(logger);
             return;
         }
 
@@ -68,7 +68,7 @@ internal sealed class MediaBlobGarbageCollector(
             }
             catch (Exception ex)
             {
-                MediaBlobGcLogging.LogSweepFailed(logger, ex);
+                StorageBlobGcLogging.LogSweepFailed(logger, ex);
             }
 
             try
@@ -84,12 +84,12 @@ internal sealed class MediaBlobGarbageCollector(
 
     internal async Task SweepAsync(CancellationToken token)
     {
-        using var activity = AppTelemetry.ActivitySource.StartActivity("media.gc.sweep", ActivityKind.Internal);
-        _metrics.MediaGcSweeps.Add(1);
+        using var activity = AppTelemetry.ActivitySource.StartActivity("storage.gc.sweep", ActivityKind.Internal);
+        _metrics.StorageGcSweeps.Add(1);
 
         try
         {
-            using var operation = RepositoryOperation.Start("repo.media.gc.sweep", "delete");
+            using var operation = RepositoryOperation.Start("repo.storage.gc.sweep", "delete");
             using var scope = scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var conns = new StorageConnections(db);
@@ -97,10 +97,10 @@ internal sealed class MediaBlobGarbageCollector(
 
             var deleted = await CleanAsync(resolver, conns, cutoff, _options.BatchSize, logger, token);
             operation.SetResult("success");
-            _metrics.MediaGcDeletedBlobs.Add(deleted);
+            _metrics.StorageGcDeletedBlobs.Add(deleted);
             activity?.SetTag("csssg.result", "success");
             if (deleted > 0)
-                MediaBlobGcLogging.LogSwept(logger, deleted);
+                StorageBlobGcLogging.LogSwept(logger, deleted);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -109,7 +109,7 @@ internal sealed class MediaBlobGarbageCollector(
         }
         catch
         {
-            _metrics.MediaGcFailures.Add(1);
+            _metrics.StorageGcFailures.Add(1);
             activity?.SetTag("csssg.result", "error");
             activity?.SetStatus(ActivityStatusCode.Error);
             throw;
@@ -183,7 +183,7 @@ internal sealed class MediaBlobGarbageCollector(
                 }
                 else
                 {
-                    MediaBlobGcLogging.LogDeleteFailed(logger, uri, failure);
+                    StorageBlobGcLogging.LogDeleteFailed(logger, uri, failure);
                 }
             }
 
@@ -192,28 +192,28 @@ internal sealed class MediaBlobGarbageCollector(
         }
 
         if (cleared > 0)
-            MediaBlobGcLogging.LogClearedCompleted(logger, cleared);
+            StorageBlobGcLogging.LogClearedCompleted(logger, cleared);
         return deleted;
     }
 }
 
-internal static partial class MediaBlobGcLogging
+internal static partial class StorageBlobGcLogging
 {
-    [LoggerMessage(LogLevel.Information, "media blob garbage collector is disabled")]
+    [LoggerMessage(LogLevel.Information, "storage blob garbage collector is disabled")]
     internal static partial void LogDisabled(ILogger logger);
 
-    [LoggerMessage(LogLevel.Information, "no media storage handlers; blob garbage collection will not run")]
+    [LoggerMessage(LogLevel.Information, "no storage handlers; blob garbage collection will not run")]
     internal static partial void LogNoHandlers(ILogger logger);
 
-    [LoggerMessage(LogLevel.Information, "swept {count} orphaned media blobs")]
+    [LoggerMessage(LogLevel.Information, "swept {count} orphaned storage blobs")]
     internal static partial void LogSwept(ILogger logger, int count);
 
     [LoggerMessage(LogLevel.Information, "cleared {count} completed in-flight blob records")]
     internal static partial void LogClearedCompleted(ILogger logger, int count);
 
-    [LoggerMessage(LogLevel.Error, "failed to delete orphaned media blob {uri}: {failure}")]
+    [LoggerMessage(LogLevel.Error, "failed to delete orphaned storage blob {uri}: {failure}")]
     internal static partial void LogDeleteFailed(ILogger logger, string uri, Failure failure);
 
-    [LoggerMessage(LogLevel.Error, "media blob sweep failed")]
+    [LoggerMessage(LogLevel.Error, "storage blob sweep failed")]
     internal static partial void LogSweepFailed(ILogger logger, Exception exception);
 }

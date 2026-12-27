@@ -8,6 +8,7 @@ using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
 using CsSsg.Src.Filters;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.Post;
 using Revision = CsSsg.Src.Media.Revision;
 using Routing = CsSsg.Src.Media.Routing;

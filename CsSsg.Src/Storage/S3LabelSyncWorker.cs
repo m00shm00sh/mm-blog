@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 using CsSsg.Src.Db;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 /// <summary>
 /// Inserts configured S3 instance labels and their locator mapping -- (region, bucket) for AWS S3 or

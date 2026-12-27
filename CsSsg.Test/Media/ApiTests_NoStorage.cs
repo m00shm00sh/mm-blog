@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 
 using CsSsg.Src.Auth;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.SharedTypes;
 using Routing = CsSsg.Src.Media.Routing;
 using SharedContent = CsSsg.Src.Post.SharedContent;

@@ -2,6 +2,7 @@ using ZiggyCreatures.Caching.Fusion;
 
 using CsSsg.Src.Observability;
 using CsSsg.Src.Program;
+using CsSsg.Src.Storage;
 
 namespace CsSsg.Src.Media;
 

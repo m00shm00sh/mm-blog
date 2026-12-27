@@ -4,7 +4,7 @@ using E = LanguageExt;
 using CsSsg.Src.Db;
 using CsSsg.Src.SharedTypes;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 /// <summary>
 /// The scoped services a storage handler needs to reach its backend for one request.

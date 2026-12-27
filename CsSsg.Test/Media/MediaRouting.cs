@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using ZiggyCreatures.Caching.Fusion;
 
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.Observability;
 using CsSsg.Src.Program;
 

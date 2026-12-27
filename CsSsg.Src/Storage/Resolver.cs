@@ -5,7 +5,7 @@ using E = LanguageExt;
 using CsSsg.Src.Db;
 using CsSsg.Src.SharedTypes;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 internal class Resolver
 {

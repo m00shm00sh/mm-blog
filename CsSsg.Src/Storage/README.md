@@ -1,4 +1,4 @@
-# Media storage
+# Blob storage
 
 Media blobs are stored through an S3-compatible object store using `S3StorageHandler`.
 The old PostgreSQL `media_blobs` store (`DbStorageHandler` / `dbmediastorage`) is deprecated but remains
@@ -6,11 +6,11 @@ available for legacy reads, garbage collection, and background migration.
 
 ## Configuration
 
-Enable the storage handler with the `s3mediastorage` feature flag, for example:
+Enable the storage handler with the `s3storage` feature flag, for example:
 
 ```json
 {
-  "Features": "htmlapi,jsonapi,s3mediastorage",
+  "Features": "htmlapi,jsonapi,s3storage",
   "S3": {
     "Bucket": "media",
     "Region": "us-east-1"
@@ -55,7 +55,7 @@ Multiple bucket/region instances can share top-level connection defaults:
 
 ```json
 {
-  "Features": "htmlapi,jsonapi,s3mediastorage",
+  "Features": "htmlapi,jsonapi,s3storage",
   "S3": {
     "DefaultInstance": "primary",
     "ServiceUrl": "http://127.0.0.1:3900",
@@ -82,7 +82,7 @@ During a rolling migration, enable both handlers:
 
 ```json
 {
-  "Features": "htmlapi,jsonapi,s3mediastorage,dbmediastorage",
+  "Features": "htmlapi,jsonapi,s3storage,dbmediastorage",
   "MediaBlobMigration": {
     "Enabled": true,
     "Interval": "00:01:00",
@@ -95,7 +95,7 @@ During a rolling migration, enable both handlers:
 readable until they are migrated. Keep `dbmediastorage` enabled until the migration and any pending deletes have
 drained; after that it can be removed from `Features`.
 
-`MediaBlobGc` remains responsible for abandoned writes and orphaned blobs across both handlers.
+`StorageBlobGc` remains responsible for abandoned writes and orphaned blobs across both handlers.
 
 Migration exposes `csssg.media.migration.sweeps`, `csssg.media.migration.migrated_blobs`,
 `csssg.media.migration.failed_blobs`, and `csssg.media.migration.failures` metrics plus
@@ -162,7 +162,7 @@ local, untracked `appsettings.Development.json` or environment variables:
 
 ```json
 {
-  "Features": "htmlapi,jsonapi,s3mediastorage",
+  "Features": "htmlapi,jsonapi,s3storage",
   "S3": {
     "Bucket": "media",
     "ServiceUrl": "http://127.0.0.1:3900",

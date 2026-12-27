@@ -2,9 +2,10 @@ using System.Runtime.CompilerServices;
 using E = LanguageExt;
 
 using CsSsg.Src.Db;
+using CsSsg.Src.Media;
 using CsSsg.Src.SharedTypes;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 /// <summary>
 /// Stores blobs in the shared PostgreSQL database.

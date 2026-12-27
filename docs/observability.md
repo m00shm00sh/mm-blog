@@ -53,9 +53,9 @@ collector. Logs are not exported over OTLP; existing logs are correlated with tr
 | `csssg.rate_limit.rejections` | counter | `bucket` |
 | `csssg.media.uploads` | counter | `operation`, `result` |
 | `csssg.media.upload.bytes` | histogram (By) | `operation`, `result` |
-| `csssg.media.gc.sweeps` | counter | none |
-| `csssg.media.gc.deleted_blobs` | counter | none |
-| `csssg.media.gc.failures` | counter | none |
+| `csssg.storage.gc.sweeps` | counter | none |
+| `csssg.storage.gc.deleted_blobs` | counter | none |
+| `csssg.storage.gc.failures` | counter | none |
 | `csssg.media.migration.sweeps` | counter | none |
 | `csssg.media.migration.migrated_blobs` | counter | none |
 | `csssg.media.migration.failed_blobs` | counter | none |
@@ -71,7 +71,7 @@ Cardinality budgets:
 | `csssg.rate_limit.rejections` | 24 |
 | `csssg.media.uploads` | 16 |
 | `csssg.media.upload.bytes` | 16 |
-| `csssg.media.gc.*` | 1 each |
+| `csssg.storage.gc.*` | 1 each |
 | `csssg.media.migration.*` | 1 each |
 
 Allowed tag values:

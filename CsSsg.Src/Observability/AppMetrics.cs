@@ -26,12 +26,12 @@ internal sealed class AppMetrics
             "Media upload attempts by operation and result.");
         MediaUploadBytes = Meter.CreateHistogram<long>("csssg.media.upload.bytes", "By",
             "Media upload bytes when Content-Length is available.");
-        MediaGcSweeps = Meter.CreateCounter<long>("csssg.media.gc.sweeps", "{sweep}",
-            "Media blob garbage-collection sweeps.");
-        MediaGcDeletedBlobs = Meter.CreateCounter<long>("csssg.media.gc.deleted_blobs", "{blob}",
-            "Media blobs deleted by the garbage collector.");
-        MediaGcFailures = Meter.CreateCounter<long>("csssg.media.gc.failures", "{failure}",
-            "Failed media blob garbage-collection sweeps.");
+        StorageGcSweeps = Meter.CreateCounter<long>("csssg.storage.gc.sweeps", "{sweep}",
+            "Storage blob garbage-collection sweeps.");
+        StorageGcDeletedBlobs = Meter.CreateCounter<long>("csssg.storage.gc.deleted_blobs", "{blob}",
+            "Storage blobs deleted by the garbage collector.");
+        StorageGcFailures = Meter.CreateCounter<long>("csssg.storage.gc.failures", "{failure}",
+            "Failed storage blob garbage-collection sweeps.");
         MediaMigrationSweeps = Meter.CreateCounter<long>("csssg.media.migration.sweeps", "{sweep}",
             "Media blob migration sweeps.");
         MediaMigrationMigratedBlobs = Meter.CreateCounter<long>("csssg.media.migration.migrated_blobs", "{blob}",
@@ -56,11 +56,11 @@ internal sealed class AppMetrics
 
     internal Histogram<long> MediaUploadBytes { get; }
 
-    internal Counter<long> MediaGcSweeps { get; }
+    internal Counter<long> StorageGcSweeps { get; }
 
-    internal Counter<long> MediaGcDeletedBlobs { get; }
+    internal Counter<long> StorageGcDeletedBlobs { get; }
 
-    internal Counter<long> MediaGcFailures { get; }
+    internal Counter<long> StorageGcFailures { get; }
 
     internal Counter<long> MediaMigrationSweeps { get; }
 

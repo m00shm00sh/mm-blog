@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using CsSsg.Src.Db;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 internal static partial class RepositoryExtensions
 {

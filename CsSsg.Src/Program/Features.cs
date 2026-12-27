@@ -38,14 +38,17 @@ public class Features : IFeatureGater
     /// </summary>
     [FeatureFlag] public const string JsonApi = "jsonapi";
     /// <summary>
-    /// This feature flag enables S3-compatible media storage.
+    /// This feature flag enables S3-compatible blob storage.
     /// </summary>
-    [FeatureFlag] public const string S3MediaStorage = "s3mediastorage";
+    [FeatureFlag] public const string S3Storage = "s3storage";
+
+    /// <summary>Deprecated alias for <see cref="S3Storage"/>.</summary>
+    internal const string LegacyS3MediaStorage = "s3mediastorage";
 
     /// <summary>
     /// Deprecated: enables the legacy database media storage (media_blobs) for reading, cleanup, and migration.
     /// </summary>
-    [Obsolete("Database media storage is deprecated; use S3MediaStorage. Retained for migration and legacy reads.")]
+    [Obsolete("Database media storage is deprecated; use S3Storage. Retained for migration and legacy reads.")]
     [FeatureFlag] public const string DbMediaStorage = "dbmediastorage";
 
     // use reflection to collect the [FeatureFlag] marked strings to create a lookup set
@@ -66,6 +69,7 @@ public class Features : IFeatureGater
     internal static Features ParseFeatureFlagsString(string flagsStr)
     {
         var unused = new HashSet<string>();
+        var deprecated = new HashSet<string>();
         var flags = new HashSet<string>();
         foreach (var flag in 
                  flagsStr
@@ -75,8 +79,20 @@ public class Features : IFeatureGater
         {
             if (FlagValues.Contains(flag))
                 flags.Add(flag);
+            else if (flag == LegacyS3MediaStorage)
+            {
+                flags.Add(S3Storage);
+                deprecated.Add(flag);
+            }
             else
                 unused.Add(flag);
+        }
+
+        if (deprecated.Count > 0)
+        {
+            // this function is invoked during building so we don't have a ready logger yet
+            Console.Error.WriteLine(
+                $"deprecated features: {string.Join(",", deprecated)}; use {S3Storage}");
         }
 
         if (unused.Count > 0)

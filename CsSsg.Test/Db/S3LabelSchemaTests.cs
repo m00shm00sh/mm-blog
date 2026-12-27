@@ -3,6 +3,7 @@ using Npgsql;
 
 using CsSsg.Src.Db;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Test.Fixtures;
 
 namespace CsSsg.Test.Db;
