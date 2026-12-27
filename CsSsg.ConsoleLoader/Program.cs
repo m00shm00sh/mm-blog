@@ -11,7 +11,13 @@ Console.CancelKeyPress += (_, e) =>
 
 var (config, loggerFactory) = Config.Parse("console-loader.toml");
 var client = new Client(loggerFactory, config.Login.ApiKey, config.Server);
-var logger = loggerFactory.CreateLogger("ConsoleLoader");
+
+var mediaFiles = await EnumerateAsync(LoaderType.Media);
+var contentFiles = await EnumerateAsync(LoaderType.Content);
+// Static assets are admin-managed and deliberately not uploaded by the non-administrative loader.
+var runner = new LoadRunner(loggerFactory, client);
+await runner.RunAsync(mediaFiles, contentFiles, canceller.Token);
+return;
 
 async Task<List<(string File, DateTime LastWriteUtc)>> EnumerateAsync(LoaderType type)
 {
@@ -24,9 +30,3 @@ async Task<List<(string File, DateTime LastWriteUtc)>> EnumerateAsync(LoaderType
     }
     return files;
 }
-
-var mediaFiles = await EnumerateAsync(LoaderType.Media);
-var contentFiles = await EnumerateAsync(LoaderType.Content);
-// Static assets are admin-managed and deliberately not uploaded by the non-administrative loader.
-var runner = new LoadRunner(loggerFactory, client);
-await runner.RunAsync(mediaFiles, contentFiles, canceller.Token);

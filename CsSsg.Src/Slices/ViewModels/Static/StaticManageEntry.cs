@@ -19,7 +19,7 @@ public record StaticManageEntry : ManageEntryBase
         DeleteActionLink = deleteActionLink;
     }
 
-    public string ContentType { get; }
+    private string ContentType { get; }
 
     public AntiforgeryTokenSet Antiforgery { get; }
 
@@ -36,12 +36,18 @@ public record StaticManageEntry : ManageEntryBase
     public override string LinkPath => $"/static/{SlugName}";
 }
 
-public record StaticRevisionViewEntry(long size, string contentType, string linkAtRevision)
-    : RevisionViewBase(linkAtRevision)
+public record StaticRevisionViewEntry : RevisionViewBase
 {
-    public long Size { get; } = size;
+    public StaticRevisionViewEntry(long size, string contentType, string linkAtRevision)
+        : base(linkAtRevision)
+    {
+        Size = size;
+        ContentType = contentType;
+    }
 
-    public string ContentType { get; } = contentType;
+    private long Size { get; }
+
+    private string ContentType { get; }
 
     public override string Label1 => "Content type";
 

@@ -10,14 +10,9 @@ namespace CsSsg.Test.Db;
 /// Exercises the static asset schema, revision triggers, slug conflict resolution, and optimistic concurrency
 /// fields directly through SQL.
 /// </summary>
-public class StaticAssetSchemaTests : IClassFixture<PostgresFixture>
+public class StaticAssetSchemaTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
-    private readonly Func<AppDbContext> _contextFactory;
-
-    public StaticAssetSchemaTests(PostgresFixture fixture)
-    {
-        _contextFactory = fixture.CreateContext;
-    }
+    private readonly Func<AppDbContext> _contextFactory = fixture.CreateContext;
 
     [Fact]
     public async Task TestDirectStaticRevisionWrites_MaintainCountersLatestAndPVer()
@@ -131,7 +126,7 @@ public class StaticAssetSchemaTests : IClassFixture<PostgresFixture>
             () => Assert.Equal(2, renamed.PVer));
     }
 
-    private static Task _createUserAsync(AppDbContext db, Guid userId)
+    private static Task<int> _createUserAsync(AppDbContext db, Guid userId)
     {
         var email = $"{userId:N}@static-schema.test";
         return db.Database.ExecuteSqlAsync(

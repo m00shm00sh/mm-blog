@@ -1,5 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace CsSsg.Src.Db;
 
+[SuppressMessage("ReSharper", "ClassWithVirtualMembersNeverInherited.Global")]
+[SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Global")]
 public class StaticAsset
     : IIdTable, IHasAuthorAndSlug, IHasUpdatedAt, IHasPermissionsVersion,
         IHasRevisionWithAuthor<StaticRevision>

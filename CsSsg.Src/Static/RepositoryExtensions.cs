@@ -1,5 +1,3 @@
-using System.Security.Claims;
-
 using EntityFrameworkCore.Locking;
 using LanguageExt;
 using Microsoft.EntityFrameworkCore;
@@ -9,11 +7,13 @@ using CsSsg.Src.Observability;
 using CsSsg.Src.Post;
 using CsSsg.Src.SharedTypes;
 using CsSsg.Src.Storage;
+using System.Diagnostics.CodeAnalysis;
 using static CsSsg.Src.Post.SharedContent;
 using IRevisionWithAuthor = CsSsg.Src.Post.IRevisionWithAuthor;
 
 namespace CsSsg.Src.Static;
 
+[SuppressMessage("ReSharper", "InconsistentNaming")]
 internal static class RepositoryConstants
 {
     internal const int STATIC_SLUG_MAXLEN = 245;
@@ -31,7 +31,7 @@ internal static class RepositorySupport
             NumberOfRevisions = 1
         };
 
-    extension(Static.Object entry)
+    extension(Object entry)
     {
         internal StaticRevision ToRevisionRow(Guid authorId)
             => new()
@@ -66,7 +66,7 @@ internal static class RepositorySupport
 
     extension(long length)
     {
-        internal int AssertLength()
+        private int AssertLength()
         {
             if (length is < 0 or > int.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(length));
@@ -76,10 +76,13 @@ internal static class RepositorySupport
 
     private static Failure? ValidateStaticFields(long size, string contentType, string location)
     {
-        if (size < 0)
-            return Failure.Conflict;
-        if (size > int.MaxValue)
-            return Failure.TooLong;
+        switch (size)
+        {
+            case < 0:
+                return Failure.Conflict;
+            case > int.MaxValue:
+                return Failure.TooLong;
+        }
         if (string.IsNullOrWhiteSpace(contentType))
             return Failure.Conflict;
         if (contentType.Length > RepositoryConstants.STATIC_CTYPE_MAXLEN)
@@ -92,20 +95,18 @@ internal static class RepositorySupport
     }
 }
 
-internal static partial class RepositoryExtensions
+internal static class RepositoryExtensions
 {
     extension(AppDbContext ctx)
     {
         public async Task<(Entry, ConcurrencyToken)?> GetMetadataForStaticAsync(string slug, CancellationToken token,
-            bool resolveAuthor = true, bool expandRevisions = false)
+            bool expandRevisions = false)
         {
             IReadOnlyList<IRevisionWithAuthor> emptyRevisions = [];
 
             IQueryable<StaticAsset> query = ctx.StaticAssets.AsNoTracking()
                 .Where(a => a.Slug == slug)
                 .Include(a => a.LatestContentRevision);
-            if (resolveAuthor)
-                query = query.Include(a => a.Author);
             if (expandRevisions)
                 query = query
                     .Include(a => a.ContentRevisions)
@@ -113,8 +114,6 @@ internal static partial class RepositoryExtensions
 
             var row = await query.Select(a => new
                 {
-                    a.AuthorId,
-                    AuthorHandle = resolveAuthor ? a.Author.Email : null!,
                     ContentType = a.LatestContentRevision != null ? a.LatestContentRevision.ContentType : null!,
                     Size = a.LatestContentRevision != null ? (long?)a.LatestContentRevision.ContentLength : null,
                     a.UpdatedAt,
@@ -143,7 +142,6 @@ internal static partial class RepositoryExtensions
                 Slug: slug,
                 ContentType: row.ContentType,
                 Size: row.Size.Value,
-                AuthorHandle: row.AuthorHandle,
                 LastModified: row.UpdatedAt,
                 RevisionCount: expandRevisions ? row.ContentRevisions.Count() : 0,
                 Revisions: row.ContentRevisions);
@@ -157,7 +155,6 @@ internal static partial class RepositoryExtensions
             CancellationToken token)
         {
             var query = ctx.StaticAssets.AsNoTracking()
-                .Include(a => a.Author)
                 .Include(a => a.LatestContentRevision)
                 .Where(a => a.LatestContentRevisionId != null)
                 .Where(a => a.UpdatedAt < DateTime.SpecifyKind(beforeOrAt.UtcDateTime, DateTimeKind.Unspecified))
@@ -168,14 +165,13 @@ internal static partial class RepositoryExtensions
                     a.Slug,
                     a.LatestContentRevision!.ContentType,
                     a.LatestContentRevision.ContentLength,
-                    a.Author.Email,
                     a.UpdatedAt,
                     a.NumberOfRevisions,
-                    System.Array.Empty<IRevisionWithAuthor>()))
+                    Array.Empty<IRevisionWithAuthor>()))
                 .ToListAsync(token);
         }
 
-        public async Task<Either<Failure, Static.Object>> GetObjectLocationForSlugAsync(string slug,
+        public async Task<Either<Failure, Object>> GetObjectLocationForSlugAsync(string slug,
             CancellationToken token, int revision = 0)
         {
             if (revision < 0)
@@ -199,16 +195,14 @@ internal static partial class RepositoryExtensions
                         .FirstOrDefault()
                 })
                 .SingleOrDefaultAsync(token);
-            if (row is null)
+            if (row?.Revision is null)
                 return Failure.NotFound;
-            if (row.Revision is null)
-                return Failure.NotFound;
-            return new Static.Object(row.Revision.ContentType, row.Revision.Location,
+            return new Object(row.Revision.ContentType, row.Revision.Location,
                 row.Revision.ContentLength, row.Revision.UpdatedAt);
         }
 
         public async Task<Either<Failure, InsertResult>> CreateNewStaticAsync(Guid userId, string slug,
-            Static.Object entry, CancellationToken token)
+            Object entry, CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.static.create", "insert");
             var objectValidity = entry.CheckValidity();
@@ -259,7 +253,7 @@ internal static partial class RepositoryExtensions
         }
 
         public async Task<Option<Failure>> UpdateStaticObjectAsync(Guid userId, string slug,
-            Static.Object contents, ConcurrencyToken cToken, CancellationToken token)
+            Object contents, ConcurrencyToken cToken, CancellationToken token)
         {
             var objectValidity = contents.CheckValidity();
             if (objectValidity is not null)
@@ -271,7 +265,7 @@ internal static partial class RepositoryExtensions
                 return validity.Value;
 
             revision.Id = Guid.CreateVersion7();
-            Guid assetId = default;
+            var assetId = Guid.Empty;
 
             return await ctx.ExecuteFailableTransactionAsync(async _ =>
             {
@@ -286,7 +280,7 @@ internal static partial class RepositoryExtensions
                 ctx.ChangeTracker.Clear();
                 await ctx.RemoveInflightBlobsAsync([revision.Location], token);
             },
-            async ct => assetId != default && await ctx.StaticAssets.AsNoTracking()
+            async ct => assetId != Guid.Empty && await ctx.StaticAssets.AsNoTracking()
                 .AnyAsync(a => a.Id == assetId && a.LatestContentRevisionId == revision.Id, ct),
             token);
         }
@@ -295,7 +289,7 @@ internal static partial class RepositoryExtensions
             ConcurrencyToken cToken, CancellationToken token)
             => ctx.DoUpdateSlugAsync(ctx.StaticAssets, userId, oldSlug, newSlug, cToken, token);
 
-        public async Task<Either<Failure, IEnumerable<string>>> DeleteStaticAsync(Guid userId, string slug,
+        public async Task<Either<Failure, IEnumerable<string>>> DeleteStaticAsync(string slug,
             ConcurrencyToken cToken, Func<IEnumerable<string>, Option<Failure>> preflight, CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.static.delete", "delete");

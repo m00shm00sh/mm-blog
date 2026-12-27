@@ -2,9 +2,8 @@ using System.Text.Json;
 using HeyRed.Mime;
 using Microsoft.Extensions.Logging;
 
-using CsSsg.ConsoleLoader;
 using CsSsg.Src.Bulk;
-using CsSsg.Src.Media;
+using MediaEntry = CsSsg.Src.Media.Entry;
 using CsSsg.Src.Post;
 
 namespace CsSsg.ConsoleLoader.Worker;
@@ -40,7 +39,7 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
             var contentType = MimeTypesMap.GetMimeType(filename);
             if (contentType is null)
                 throw new InvalidOperationException($"could not infer type for {filename}");
-            var slug = CsSsg.Src.Media.Entry.SlugifyFilename(filename);
+            var slug = MediaEntry.SlugifyFilename(filename);
             indexed.Add(new IndexedFile(i, file, filename, contentType, slug));
         }
 
@@ -49,7 +48,7 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
         {
             var matches = group.ToList();
             if (matches.Count > 1)
-                throw new SlugCollisionException(group.Key, matches.Select(m => m.File).ToList());
+                throw new SlugCollisionException(group.Key, [.. matches.Select(m => m.File)]);
         }
 
         var resolutions = new Dictionary<string, AssetResolution>(StringComparer.OrdinalIgnoreCase);
@@ -95,7 +94,7 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
             if (successes.Count == 0)
                 continue;
             var errors = await _mediaWorker.BulkSetTagsAsync(
-                successes.Select(s => s.Slug).ToList(), client, token);
+                [.. successes.Select(s => s.Slug)], client, token);
             for (var i = 0; i < successes.Count && i < errors.Count; i++)
             {
                 if (errors[i] is not { } error)
@@ -171,7 +170,7 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
             if (successful.Count == 0)
                 continue;
             var errors = await _postWorker.BulkSetTagsAsync(
-                successful.Select(s => s.Slug).ToList(), client, token);
+                [.. successful.Select(s => s.Slug)], client, token);
             for (var i = 0; i < successful.Count && i < errors.Count; i++)
                 if (errors[i] is { } error)
                     LogFileResult(successful[i].File, $"Error: {error}");

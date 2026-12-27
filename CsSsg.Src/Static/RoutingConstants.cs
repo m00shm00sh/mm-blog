@@ -7,6 +7,7 @@ namespace CsSsg.Src.Static;
 /// <summary>
 /// Route path and pattern constants for static asset routes.
 /// </summary>
+[SuppressMessage("ReSharper", "InconsistentNaming")]
 internal static class RoutingConstants
 {
     internal const string STATIC_PREFIX = "/static";

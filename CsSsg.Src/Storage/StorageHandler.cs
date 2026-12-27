@@ -47,6 +47,7 @@ internal sealed class UsesDatabaseAttribute : Attribute;
 /// </remarks>
 internal interface IStorageHandler
 {
+    [SuppressMessage("ReSharper", "UnusedMember.Global")]
     string StorageName { get; }
 
     /// <summary>

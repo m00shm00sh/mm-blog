@@ -1,10 +1,8 @@
-using System.Globalization;
 using System.Security.Claims;
 
 using LanguageExt;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using RazorSlices;
 using ZiggyCreatures.Caching.Fusion;
@@ -25,13 +23,13 @@ using CsSsg.Src.Slices.ViewModels.Post;
 using CsSsg.Src.Slices.ViewModels.Static;
 using CsSsg.Src.Storage;
 using CsSsg.Src.User;
-using static CsSsg.Src.Post.IManageCommand;
+using static CsSsg.Src.Post.SharedContent;
 using static CsSsg.Src.Static.FilterConfigurationExtensions;
 using static CsSsg.Src.Static.RoutingConstants;
 
 namespace CsSsg.Src.Static;
 
-internal sealed partial class RoutingImpl(
+internal sealed class RoutingImpl(
     ILoggerFactory loggerFactory,
     Resolver resolver,
     IFusionCache cache,
@@ -89,7 +87,7 @@ internal sealed partial class RoutingImpl(
         => auth.HasAdminContentPermission();
 
     private static PostLayout MakeHeader()
-        => new PostLayout(
+        => new(
             NewPostLink: Post.RoutingExtensions.LinkForName(Post.RoutingConstants.NEW_SLUG),
             MediaHomeLink: Media.RoutingConstants.MEDIA_PREFIX,
             UserLink: User.RoutingConstants.USER_PREFIX
@@ -100,7 +98,7 @@ internal sealed partial class RoutingImpl(
             int revision = 0)
     {
         using var operation = ContentOperation.Start(metrics, "static", "read");
-        var locationResult = await cache.GetOrSetAsync<Either<Failure, Static.Object>>(
+        var locationResult = await cache.GetOrSetAsync(
             $"static.location/{name}@{revision}",
             async _ => await conns.DbContext.GetObjectLocationForSlugAsync(name, token, revision),
             tags: ["static", $"static.*/{name}"], token: token);
@@ -112,18 +110,20 @@ internal sealed partial class RoutingImpl(
             {
                 Failure.NotFound => TypedResults.NotFound(),
                 Failure.NoHandler => TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable),
+                Failure.NotPermitted or Failure.Conflict or Failure.TooLong or Failure.BadRequest =>
+                    throw UnexpectedEnumValueException.Create(locationFailure),
                 _ => throw UnexpectedEnumValueException.Create(locationFailure)
             };
         }
-        var o = locationResult.Match(x => x, _ => throw new InvalidOperationException());
-        var streamResult = await resolver.FetchBlobAsync(conns, o.ContentLocation, token);
-        var result = streamResult.Map(s => (o, s));
+        var location = locationResult.Match(x => x, _ => throw new InvalidOperationException());
+        var streamResult = await resolver.FetchBlobAsync(conns, location.ContentLocation, token);
+        var result = streamResult.Map(s => (Location: location, Stream: s));
         return result.Match<Results<FileStreamHttpResult, NotFound, StatusCodeHttpResult>>(
             os =>
             {
-                var (o, s) = os;
+                var (item, s) = os;
                 ctx.Response.RegisterForDispose(s);
-                var file = TypedResults.Stream(s, contentType: o.ContentType, lastModified: o.LastModified);
+                var file = TypedResults.Stream(s, contentType: item.ContentType, lastModified: item.LastModified);
                 if (file.LastModified is { } lastModified)
                     ctx.SetModifiedSinceValue(lastModified.UtcDateTime);
                 return file;
@@ -132,23 +132,26 @@ internal sealed partial class RoutingImpl(
             {
                 Failure.NotFound => TypedResults.NotFound(),
                 Failure.NoHandler => TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable),
+                Failure.NotPermitted or Failure.Conflict or Failure.TooLong or Failure.BadRequest =>
+                    throw UnexpectedEnumValueException.Create(failure),
                 _ => throw UnexpectedEnumValueException.Create(failure)
             });
     }
 
-    private async Task<IResult> GetListingAsync(ClaimsPrincipal auth, AppDbContext repo, CancellationToken token)
+    private static async Task<IResult> GetListingAsync(ClaimsPrincipal auth, AppDbContext repo,
+        CancellationToken token)
     {
         if (!HasAdmin(auth))
             return Results.Forbid();
         var entries = await repo.GetAllStaticEntriesAsync(DateTimeOffset.UtcNow.AddYears(1), 100, token);
         var listing = new StaticListing(MakeHeader(),
             entries.Select(e => new StaticListingEntry(e.Slug, LinkForName(e.Slug), e.ContentType, e.Size,
-                e.AuthorHandle, e.LastModified, e.RevisionCount, LinkForName(e.Slug) + MANAGE_SUFFIX)),
+                e.LastModified, e.RevisionCount, LinkForName(e.Slug) + MANAGE_SUFFIX)),
             STATIC_PREFIX + NEW_SLUG);
         return TypedResults.RazorSlice<StaticListingView, StaticListing>(listing);
     }
 
-    private static IResult RenderUploadPage(string? nameSlug, AntiforgeryTokenSet aft)
+    private static RazorSlice<Upload> RenderUploadPage(string? nameSlug, AntiforgeryTokenSet aft)
     {
         var toSubmitPage = nameSlug is null ? LinkForName("") : LinkForName(nameSlug);
         return TypedResults.RazorSlice<UploaderView, Upload>(
@@ -156,20 +159,16 @@ internal sealed partial class RoutingImpl(
     }
 
     private static IResult GetCreator(ClaimsPrincipal auth, HttpContext ctx, IAntiforgery af)
-    {
-        if (!HasAdmin(auth))
-            return Results.Forbid();
-        return RenderUploadPage(null, af.GetAndStoreTokens(ctx));
-    }
+        => HasAdmin(auth) ? RenderUploadPage(null, af.GetAndStoreTokens(ctx)) : Results.Forbid();
 
-    private async Task<IResult> GetUpdaterForNameAsync(string name, ClaimsPrincipal auth, HttpContext ctx,
+    private static async Task<IResult> GetUpdaterForNameAsync(string name, ClaimsPrincipal auth, HttpContext ctx,
         AppDbContext repo, IAntiforgery af, CancellationToken token)
     {
         if (!HasAdmin(auth))
             return Results.Forbid();
-        if (await repo.GetMetadataForStaticAsync(name, token) is null)
-            return Results.NotFound();
-        return RenderUploadPage(name, af.GetAndStoreTokens(ctx));
+        return await repo.GetMetadataForStaticAsync(name, token) is null
+            ? Results.NotFound()
+            : RenderUploadPage(name, af.GetAndStoreTokens(ctx));
     }
 
     private async Task<IResult> SubmitCreationFormAsync(IFormFile upload, ClaimsPrincipal auth,
@@ -180,7 +179,7 @@ internal sealed partial class RoutingImpl(
         auth.RequireUid();
         await using var stream = upload.OpenReadStream();
         var result = await DoSubmitStaticCreationAsync(upload.FileName,
-            new Static.Object(upload.ContentType, ":inline:", -1), stream, auth, conns, token, upload.Length);
+            new Object(upload.ContentType, ":inline:", -1), stream, auth, conns, token, upload.Length);
         return result.Match(insertedName => Results.Redirect(LinkForName(insertedName)),
             f => f.AsResult());
     }
@@ -190,17 +189,17 @@ internal sealed partial class RoutingImpl(
     {
         if (!HasAdmin(auth))
             return Results.Forbid();
-        var metadata = await conns.DbContext.GetMetadataForStaticAsync(name, token, resolveAuthor: false);
+        var metadata = await conns.DbContext.GetMetadataForStaticAsync(name, token);
         if (metadata is null)
             return Results.NotFound();
         await using var stream = upload.OpenReadStream();
         var result = await DoSubmitStaticEditForNameAsync(name, auth,
-            new Static.Object(upload.ContentType, ":inline:", -1), stream, metadata.Value.Item2, conns,
+            new Object(upload.ContentType, ":inline:", -1), stream, metadata.Value.Item2, conns,
             token, upload.Length);
         return result.Match(f => f.AsResult(), () => Results.Redirect(LinkForName(name)));
     }
 
-    private async Task<IResult> GetManagePageForNameAsync(string name, ClaimsPrincipal auth, HttpContext ctx,
+    private static async Task<IResult> GetManagePageForNameAsync(string name, ClaimsPrincipal auth, HttpContext ctx,
         AppDbContext repo, IAntiforgery af, CancellationToken token)
     {
         if (!HasAdmin(auth))
@@ -221,7 +220,7 @@ internal sealed partial class RoutingImpl(
         if (!HasAdmin(auth))
             return Results.Forbid();
         var uid = auth.RequireUid();
-        var metadata = await repo.GetMetadataForStaticAsync(name, token, resolveAuthor: false);
+        var metadata = await repo.GetMetadataForStaticAsync(name, token);
         if (metadata is null)
             return Results.NotFound();
         var cToken = metadata.Value.Item2;
@@ -230,9 +229,9 @@ internal sealed partial class RoutingImpl(
             {
                 var result = await repo.RenameStaticSlugAsync(uid, name, Slugify(renameCommand.RenameTo), cToken,
                     token);
-                if (result.Case is string newSlug)
-                    await InvalidateStaticCachesAsync(name, newSlug, token);
-                return result.Match(newSlug => Results.Redirect(LinkForName(newSlug)),
+                if (result.Case is string renamedSlug)
+                    await InvalidateStaticCachesAsync(name, renamedSlug, token);
+                return result.Match(resolvedSlug => Results.Redirect(LinkForName(resolvedSlug)),
                     f => f.AsResult());
             });
     }
@@ -242,23 +241,22 @@ internal sealed partial class RoutingImpl(
     {
         if (!HasAdmin(auth))
             return Results.Forbid();
-        var uid = auth.RequireUid();
-        var metadata = await conns.DbContext.GetMetadataForStaticAsync(name, token, resolveAuthor: false);
+        var metadata = await conns.DbContext.GetMetadataForStaticAsync(name, token);
         if (metadata is null)
             return Results.NotFound();
         var cToken = metadata.Value.Item2;
         return await ManageCommandForms.SubmitAsync<IManageCommand.Delete>(form, IManageCommand.FormFrom.Delete,
             async _ =>
             {
-                var result = await DoDeleteStaticAsync(name, uid, cToken, conns, token);
+                var result = await DoDeleteStaticAsync(name, cToken, conns, token);
                 return result.Match(f => f.AsResult(), () => Results.Redirect(STATIC_PREFIX));
             });
     }
 
-    private static string Slugify(string filename) => SharedTypes.Slug.SlugifyFilename(filename);
+    private static string Slugify(string filename) => Slug.SlugifyFilename(filename);
 
     private async Task<Either<Failure, string>> DoSubmitStaticCreationAsync(string filename,
-        Static.Object entry, Stream data, ClaimsPrincipal user, StorageConnections conns,
+        Object entry, Stream data, ClaimsPrincipal user, StorageConnections conns,
         CancellationToken token, long? contentLength = null)
     {
         using var operation = ContentOperation.Start(metrics, "static", "create");
@@ -304,7 +302,7 @@ internal sealed partial class RoutingImpl(
             var insertStatus = await repo.CreateNewStaticAsync(uid, filename, entry, token);
             switch (insertStatus.Case)
             {
-                case SharedContent.InsertResult inserted:
+                case InsertResult inserted:
                     await InvalidateStaticCachesAsync(inserted.InsertedName, null, token);
                     operation.SetResult("success");
                     upload.SetResult(Either<Failure, string>.Right(inserted.InsertedName));
@@ -330,7 +328,7 @@ internal sealed partial class RoutingImpl(
     }
 
     private async Task<Option<Failure>> DoSubmitStaticEditForNameAsync(string name, ClaimsPrincipal user,
-        Static.Object contents, Stream data, SharedContent.ConcurrencyToken cToken, StorageConnections conns,
+        Object contents, Stream data, ConcurrencyToken cToken, StorageConnections conns,
         CancellationToken token, long? contentLength = null)
     {
         using var operation = ContentOperation.Start(metrics, "static", "update");
@@ -394,12 +392,12 @@ internal sealed partial class RoutingImpl(
         }
     }
 
-    private async Task<Option<Failure>> DoDeleteStaticAsync(string name, Guid userId,
-        SharedContent.ConcurrencyToken cToken, StorageConnections conns, CancellationToken token)
+    private async Task<Option<Failure>> DoDeleteStaticAsync(string name,
+        ConcurrencyToken cToken, StorageConnections conns, CancellationToken token)
     {
         using var operation = ContentOperation.Start(metrics, "static", "delete");
         var repo = conns.DbContext;
-        var execDeleteResult = await repo.DeleteStaticAsync(userId, name, cToken,
+        var execDeleteResult = await repo.DeleteStaticAsync(name, cToken,
             resolver.CheckHandlersAvailable, token);
         switch (execDeleteResult.Case)
         {

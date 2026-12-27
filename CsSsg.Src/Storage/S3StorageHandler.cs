@@ -147,6 +147,7 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
             return false;
         }
         var value = key;
+        // ReSharper disable once InvertIf
         if (instance.ObjectPrefix.Length != 0)
         {
             var prefix = $"{instance.ObjectPrefix}/";

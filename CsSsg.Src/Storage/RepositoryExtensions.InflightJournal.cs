@@ -1,4 +1,4 @@
-using LanguageExt;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
@@ -9,6 +9,7 @@ using CsSsg.Src.SharedTypes;
 namespace CsSsg.Src.Storage;
 using static RepositorySupport;
 
+[SuppressMessage("ReSharper", "BitwiseOperatorOnEnumWithoutFlags")]
 internal static partial class RepositoryExtensions
 {
     extension(AppDbContext ctx)
@@ -47,7 +48,7 @@ internal static partial class RepositoryExtensions
         /// The row is removed when the metadata commit succeeds. If the save is abandoned before that, the
         /// collector sees the row after the grace period and deletes the orphaned blob.
         /// </remarks>
-        internal Task RegisterInflightWriteAsync(string location, CancellationToken token)
+        private Task RegisterInflightWriteAsync(string location, CancellationToken token)
             => ctx.RegisterInflightBlobAsync(location, InflightBlobState.PendingWrite, null, token);
 
         /// <summary>
@@ -121,7 +122,7 @@ internal static partial class RepositoryExtensions
             CancellationToken token)
         {
             var completed = results
-                .Where(r => r.Failure == default || r.Failure == Failure.NotFound)
+                .Where(r => r.Failure is 0 or Failure.NotFound)
                 .Select(r => r.Location)
                 .ToArray();
             return ctx.RemoveInflightBlobsAsync(completed, token);
@@ -139,8 +140,7 @@ internal static partial class RepositoryExtensions
         internal async Task<IReadOnlyList<InflightBlobRow>> ListStaleInflightBlobsAsync(DateTime cutoff,
             DateTime afterStartedAt, string afterLocation, int limit, CancellationToken token)
         {
-            if (limit <= 0)
-                throw new ArgumentOutOfRangeException(nameof(limit));
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
             // started_at is timestamp without time zone, so Npgsql rejects Kind=Utc parameters
             var normalizedCutoff = AsUnspecified(cutoff);
@@ -148,6 +148,7 @@ internal static partial class RepositoryExtensions
                 .AsNoTracking()
                 .Where(b => b.StartedAt < normalizedCutoff);
 
+            // ReSharper disable once InvertIf
             if (afterLocation.Length != 0)
             {
                 var normalizedCursor = AsUnspecified(afterStartedAt);

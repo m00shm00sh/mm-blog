@@ -80,6 +80,7 @@ public class S3StorageInstanceOptions
 /// </remarks>
 [SuppressMessage("ReSharper", "UnusedMember.Global")]
 [SuppressMessage("ReSharper", "AutoPropertyCanBeMadeGetOnly.Global")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global")]
 public sealed class S3StorageOptions : S3StorageInstanceOptions
 {
     public const string SectionName = "S3";

@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 ﻿namespace CsSsg.Src.Db;
 
+[SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Global")]
 public class User : IHasTag<UserRole>
 {
     public Guid Id { get; set; }

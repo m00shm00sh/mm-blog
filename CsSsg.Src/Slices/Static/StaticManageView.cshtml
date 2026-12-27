@@ -1,7 +1,4 @@
 @inherits RazorSlice<StaticManageEntry>
-@using CsSsg.Src.Post
-@using CsSsg.Src.Slices.ViewModels.Post
-@using CsSsg.Src.Slices.ViewModels.Static
 @implements IUsesLayout<_PostLayout, PostLayout>
 
 <article class="hcenter">
@@ -20,7 +17,7 @@
                         @rev.Number
                     </td>
                     <td class="revision-common">
-                        Created: @rev.Created.ToString("yyyy-MM-dd HH:mm:ss")<br/>
+                        Created: @rev.Created.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)<br/>
                         Author: @rev.AuthorHandle
                     </td>
                     <td>

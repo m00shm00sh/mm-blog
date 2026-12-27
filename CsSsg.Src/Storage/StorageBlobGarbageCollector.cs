@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 using Microsoft.Extensions.Options;
 
@@ -11,6 +12,7 @@ namespace CsSsg.Src.Storage;
 /// <summary>
 /// Configuration for the orphaned storage blob sweep.
 /// </summary>
+[SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Global")]
 internal sealed class StorageBlobGcOptions
 {
     public bool Enabled { get; set; } = true;
@@ -40,7 +42,6 @@ internal sealed class StorageBlobGarbageCollector(
     AppMetrics metrics) : BackgroundService
 {
     private readonly StorageBlobGcOptions _options = options.Value;
-    private readonly AppMetrics _metrics = metrics;
 
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -82,10 +83,11 @@ internal sealed class StorageBlobGarbageCollector(
         }
     }
 
+    [SuppressMessage("ReSharper", "ExplicitCallerInfoArgument")]
     internal async Task SweepAsync(CancellationToken token)
     {
-        using var activity = AppTelemetry.ActivitySource.StartActivity("storage.gc.sweep", ActivityKind.Internal);
-        _metrics.StorageGcSweeps.Add(1);
+        using var activity = AppTelemetry.ActivitySource.StartActivity("storage.gc.sweep");
+        metrics.StorageGcSweeps.Add(1);
 
         try
         {
@@ -97,7 +99,7 @@ internal sealed class StorageBlobGarbageCollector(
 
             var deleted = await CleanAsync(resolver, conns, cutoff, _options.BatchSize, logger, token);
             operation.SetResult("success");
-            _metrics.StorageGcDeletedBlobs.Add(deleted);
+            metrics.StorageGcDeletedBlobs.Add(deleted);
             activity?.SetTag("csssg.result", "success");
             if (deleted > 0)
                 StorageBlobGcLogging.LogSwept(logger, deleted);
@@ -109,7 +111,7 @@ internal sealed class StorageBlobGarbageCollector(
         }
         catch
         {
-            _metrics.StorageGcFailures.Add(1);
+            metrics.StorageGcFailures.Add(1);
             activity?.SetTag("csssg.result", "error");
             activity?.SetStatus(ActivityStatusCode.Error);
             throw;
@@ -130,8 +132,7 @@ internal sealed class StorageBlobGarbageCollector(
     internal static async Task<int> CleanAsync(Resolver resolver, StorageConnections conns, DateTime cutoff,
         int batchSize, ILogger logger, CancellationToken token)
     {
-        if (batchSize <= 0)
-            throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
 
         var deleted = 0;
         var cleared = 0;
@@ -171,7 +172,8 @@ internal sealed class StorageBlobGarbageCollector(
             var finished = new List<string>();
             foreach (var (uri, failure) in results)
             {
-                if (failure == default)
+                // ReSharper disable once ConvertIfStatementToSwitchStatement
+                if (failure == 0)
                 {
                     deleted++;
                     finished.Add(uri);

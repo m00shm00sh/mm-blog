@@ -1,11 +1,8 @@
-using System.Data;
 using System.Runtime.CompilerServices;
 
-using LanguageExt;
 using Microsoft.EntityFrameworkCore;
 
 using CsSsg.Src.Db;
-using CsSsg.Src.SharedTypes;
 
 namespace CsSsg.Src.Storage;
 using static RepositoryConstants;
@@ -25,10 +22,10 @@ internal static partial class RepositoryExtensions
         /// <param name="locations">candidate blob locations</param>
         /// <param name="token">async cancellation token</param>
         /// <returns>the subset of <paramref name="locations"/> that revisions still reference</returns>
-        internal async Task<System.Collections.Generic.HashSet<string>> ListReferencedLocationsAsync(
+        internal async Task<HashSet<string>> ListReferencedLocationsAsync(
             IReadOnlyCollection<string> locations, CancellationToken token)
         {
-            var referenced = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+            var referenced = new HashSet<string>(StringComparer.Ordinal);
             foreach (var chunk in locations.Chunk(REFERENCED_LOCATION_CHUNK_SIZE))
             {
                 var media = await ctx.MediaRevisions

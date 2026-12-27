@@ -9,7 +9,6 @@ public readonly record struct Entry(
     string Slug,
     string ContentType,
     long Size,
-    string AuthorHandle,
     DateTimeOffset LastModified,
     int RevisionCount,
     IEnumerable<IRevisionWithAuthor> Revisions);
@@ -32,5 +31,3 @@ public readonly record struct Object(
     string ContentLocation,
     long Size,
     DateTimeOffset? LastModified = null);
-
-public record struct Stats(string ContentType, long Size, IEnumerable<IRevisionWithAuthor> Revisions);

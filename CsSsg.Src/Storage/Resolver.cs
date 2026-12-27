@@ -25,7 +25,7 @@ internal class Resolver
     public Resolver(IEnumerable<IStorageHandler> storageHandlers, ILogger<Resolver> logger)
     {
         _logger = logger;
-        _storageHandlers = storageHandlers.Distinct().ToImmutableArray();
+        _storageHandlers = [.. storageHandlers.Distinct()];
         if (_storageHandlers.Length == 0)
             ResolverLogging.LogNoHandlersAvailable_AtConstruction(_logger);
         AssertAtMostOneDatabaseHandler();
@@ -192,7 +192,7 @@ internal class Resolver
         IEnumerable<string> uris, CancellationToken token)
     {
         if (_storageHandlers.Length == 0)
-            return uris.Select(u => (u, Failure.NoHandler)).ToList();
+            return [.. uris.Select(u => (u, Failure.NoHandler))];
 
         Dictionary<IStorageHandler, ISet<string>> handlers = new();
         foreach (var uri in uris)
@@ -258,9 +258,9 @@ internal class Resolver
             CancellationToken token)
             => AsyncEnumerable.Empty<string>();
     }
-    private static readonly MissingStorageHandler MissingHandler = new MissingStorageHandler();
+    private static readonly MissingStorageHandler MissingHandler = new();
 
-    private TR LogMessageAndReturnException<TR>(Action log, Func<TR> makeException)
+    private static TR LogMessageAndReturnException<TR>(Action log, Func<TR> makeException)
         where TR : Exception
     {
         log();

@@ -145,7 +145,8 @@ public partial class ApiTests
         Activity[] activitySnapshot;
         lock (activities)
             activitySnapshot = activities.ToArray();
-        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.storage.gc.sweeps" && m.Value == 1);
+        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.storage.gc.sweeps"
+                                                && Math.Abs(m.Value - 1) < 0.0001);
         Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.storage.gc.deleted_blobs"
                                                 && m.Value >= 1);
         Assert.Contains(activitySnapshot, activity => activity.DisplayName == "storage.gc.sweep");

@@ -64,7 +64,7 @@ internal static class MarkdownHandler
         foreach (var (start, length, replacement) in replacements.OrderByDescending(r => r.Start))
             rewritten = string.Concat(rewritten.AsSpan(0, start), replacement,
                 rewritten.AsSpan(start + length));
-        return new MarkdownRewriteResult(rewritten, failedAssets.ToList());
+        return new MarkdownRewriteResult(rewritten, [.. failedAssets]);
     }
 
 }

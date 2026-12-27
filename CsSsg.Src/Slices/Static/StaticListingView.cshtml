@@ -1,6 +1,4 @@
 @inherits RazorSlice<StaticListing>
-@using CsSsg.Src.Post
-@using CsSsg.Src.Slices.ViewModels.Static
 @implements IUsesLayout<_PostLayout, PostLayout>
 
 <article>
@@ -26,7 +24,7 @@
                         Size: @entry.Size
                     </div>
                     <div>
-                        Last modified: @(entry.LastModified.ToString("yyyy-MM-dd HH:mm:ss"))
+                        Last modified: @(entry.LastModified.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
                     </div>
                     <div>
                         <form action="@entry.ToManagePage" method="get">

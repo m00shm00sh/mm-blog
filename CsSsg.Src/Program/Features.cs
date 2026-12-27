@@ -43,7 +43,7 @@ public class Features : IFeatureGater
     [FeatureFlag] public const string S3Storage = "s3storage";
 
     /// <summary>Deprecated alias for <see cref="S3Storage"/>.</summary>
-    internal const string LegacyS3MediaStorage = "s3mediastorage";
+    private const string LegacyS3MediaStorage = "s3mediastorage";
 
     /// <summary>
     /// Deprecated: enables the legacy database media storage (media_blobs) for reading, cleanup, and migration.

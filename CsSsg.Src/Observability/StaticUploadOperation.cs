@@ -28,8 +28,7 @@ internal sealed class StaticUploadOperation : IDisposable
 
     internal void SetContentLength(long? contentLength)
     {
-        if (_contentLength is null)
-            _contentLength = contentLength;
+        _contentLength ??= contentLength;
     }
 
     internal void SetResult<T>(Either<Failure, T> result)
@@ -37,8 +36,6 @@ internal sealed class StaticUploadOperation : IDisposable
 
     internal void SetResult(Option<Failure> result)
         => _result = result.Match(ContentResults.For, () => "success");
-
-    internal void SetResult(string result) => _result = result;
 
     public void Dispose()
     {

@@ -55,7 +55,7 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var session = response.TryGetSessionCookie();
         Assert.NotNull(session);
-        return (user, session!);
+        return (user, session);
     }
 
     private async Task<(Request User, string Session)> _signupAdminAsync()
@@ -75,7 +75,7 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var session = response.TryGetSessionCookie();
         Assert.NotNull(session);
-        return (user, session!);
+        return (user, session);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         var response = await _client.GetAsync("/static/index.css", TestContext.Current.CancellationToken);
         response.EnsureSuccessStatusCode();
         Assert.Equal("text/css", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(new byte[] { 65, 65, 65, 65 },
+        Assert.Equal("AAAA"u8.ToArray(),
             await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         var lastModified = response.Content.Headers.LastModified;
         Assert.NotNull(lastModified);
@@ -154,12 +154,12 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
 
         var latest = await _client.GetAsync("/static/asset.css", TestContext.Current.CancellationToken);
         latest.EnsureSuccessStatusCode();
-        Assert.Equal(new byte[] { 66, 66 },
+        Assert.Equal("BB"u8.ToArray(),
             await latest.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         var oldRevision = await _client.GetAsync("/static/asset.css?revision=1",
             TestContext.Current.CancellationToken);
         oldRevision.EnsureSuccessStatusCode();
-        Assert.Equal(new byte[] { 65, 65 },
+        Assert.Equal("AA"u8.ToArray(),
             await oldRevision.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
 
         var renameResponse = await _client.PostProtectedFormAsync(
