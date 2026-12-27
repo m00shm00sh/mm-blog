@@ -30,6 +30,30 @@ internal partial class DirectoryWorker(
         };
     }
 
+    public async Task<List<(string File, DateTime LastWriteUtc)>> EnumerateFilesAsync(string path,
+        CancellationToken token)
+    {
+        var result = new List<(string File, DateTime LastWriteUtc)>();
+        await _enumerateDirectoryAsync(path, result, token);
+        return result;
+    }
+
+    private async Task _enumerateDirectoryAsync(string path, List<(string File, DateTime LastWriteUtc)> result,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var dirs = new List<string>();
+        foreach (var entry in _currentDirFileProvider.GetDirectoryContents(path))
+        {
+            if (entry.IsDirectory)
+                dirs.Add(entry.Name);
+            else if (nameFilter(entry.Name))
+                result.Add((Path.Combine(path, entry.Name), entry.LastModified.UtcDateTime));
+        }
+        foreach (var dir in dirs)
+            await _enumerateDirectoryAsync(path + "/" + dir, result, token);
+    }
+
     public async Task DoDirectoryAsync(string path, CancellationToken token)
     {
         LogEnteringDir(path);
