@@ -46,8 +46,8 @@ public class IdDefaultTests : IClassFixture<PostgresFixture>
         [
             "api_keys", "media", "media_blobs", "media_revisions", "media_tag_history", "media_tag_history_items",
             "media_tags", "post_comment_revisions", "post_comments", "post_revisions", "post_tag_history",
-            "post_tag_history_items", "post_tags", "posts", "user_role_history", "user_role_history_items",
-            "user_roles", "users"
+            "post_tag_history_items", "post_tags", "posts", "static_assets", "static_revisions",
+            "user_role_history", "user_role_history_items", "user_roles", "users"
         ];
 
         Assert.Equal(expectedTables, defaults.Keys.ToArray());

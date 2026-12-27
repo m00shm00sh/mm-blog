@@ -120,7 +120,8 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
             var rewrite = MarkdownHandler.RewriteMediaLinks(markdown, assetResolutions);
             if (rewrite.FailedAssets.Count > 0)
             {
-                LogFileResult(file, $"Error: referenced asset upload failed: {string.Join(", ", rewrite.FailedAssets)}");
+                LogFileResult(file,
+                    $"Error: referenced asset upload failed: {string.Join(", ", rewrite.FailedAssets)}");
                 continue;
             }
 

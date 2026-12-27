@@ -129,4 +129,58 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         var listing = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("index.css", listing);
     }
+    [Fact]
+    public async Task TestStatic_AdminUpdateRenameAndDelete()
+    {
+        var (_, session) = await _signupAdminAsync();
+        await using var stream = new RepeatingByteStream(65, 2);
+        var file = new TestMedia("text/css", stream);
+        var uploadResponse = await _client.PostProtectedMultipartFormAsync(
+            "/static/-new", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, IMultipartEntry>
+            {
+                ["upload"] = new MultipartFile("asset.css", file)
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, uploadResponse.StatusCode);
+
+        await using var replacement = new RepeatingByteStream(66, 2);
+        var editResponse = await _client.PostProtectedMultipartFormAsync(
+            "/static/asset.css/edit", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, IMultipartEntry>
+            {
+                ["upload"] = new MultipartFile("asset.css", new TestMedia("text/css", replacement))
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, editResponse.StatusCode);
+
+        var latest = await _client.GetAsync("/static/asset.css", TestContext.Current.CancellationToken);
+        latest.EnsureSuccessStatusCode();
+        Assert.Equal(new byte[] { 66, 66 },
+            await latest.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+        var oldRevision = await _client.GetAsync("/static/asset.css?revision=1",
+            TestContext.Current.CancellationToken);
+        oldRevision.EnsureSuccessStatusCode();
+        Assert.Equal(new byte[] { 65, 65 },
+            await oldRevision.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+
+        var renameResponse = await _client.PostProtectedFormAsync(
+            "/static/asset.css/manage", "value=Rename".AsFormSubmitSelector(),
+            new Dictionary<string, string>
+            {
+                ["newname"] = "style.css"
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, renameResponse.StatusCode);
+        Assert.Equal("/static/style.css", renameResponse.Headers.Location?.OriginalString);
+        var oldSlug = await _client.GetAsync("/static/asset.css", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, oldSlug.StatusCode);
+
+        var deleteResponse = await _client.PostProtectedFormAsync(
+            "/static/style.css/manage", "value=Confirm delete".AsFormSubmitSelector(),
+            new Dictionary<string, string>
+            {
+                ["cb_delete"] = "on"
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, deleteResponse.StatusCode);
+        var deleted = await _client.GetAsync("/static/style.css", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, deleted.StatusCode);
+    }
 }

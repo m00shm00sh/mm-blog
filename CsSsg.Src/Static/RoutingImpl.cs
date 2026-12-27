@@ -373,14 +373,13 @@ internal sealed partial class RoutingImpl(
             }
 
             var updateResult = await repo.UpdateStaticObjectAsync(uid, name, contents, cToken, token);
-            if (updateResult.IsSome)
+            if (updateResult.ToNullable() is { } updateFail)
             {
-                var f = (Failure)updateResult.Case;
                 var deletes = (await resolver.DeleteBlobsAsync(conns, [contents.ContentLocation], token)).ToList();
                 await repo.RemoveCompletedInflightBlobsAsync(deletes, token);
-                operation.SetResult(f);
-                upload.SetResult(Option<Failure>.Some(f));
-                return f;
+                operation.SetResult(updateFail);
+                upload.SetResult(Option<Failure>.Some(updateFail));
+                return updateFail;
             }
 
             await InvalidateStaticCachesAsync(name, null, token);
