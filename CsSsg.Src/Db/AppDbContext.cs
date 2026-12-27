@@ -10,6 +10,10 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Medium> Media { get; set; }
 
+    public virtual DbSet<StaticAsset> StaticAssets { get; set; }
+
+    public virtual DbSet<StaticRevision> StaticRevisions { get; set; }
+
     public virtual DbSet<MediaBlob> MediaBlobs { get; set; }
 
     public virtual DbSet<InflightBlob> InflightBlobs { get; set; }
@@ -61,6 +65,7 @@ public partial class AppDbContext : DbContext
             .HasPostgresEnum("api_key_permit_mode", ["inherit", "limit"]);
 
         ConfigureMediaModel(modelBuilder);
+        ConfigureStaticAssetModel(modelBuilder);
         ConfigureMediaBlobModel(modelBuilder);
         ConfigureInflightBlobModel(modelBuilder);
         ConfigureS3LabelModel(modelBuilder);
