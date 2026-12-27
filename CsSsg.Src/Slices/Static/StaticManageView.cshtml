@@ -1,0 +1,60 @@
+@inherits RazorSlice<StaticManageEntry>
+@using CsSsg.Src.Post
+@using CsSsg.Src.Slices.ViewModels.Post
+@using CsSsg.Src.Slices.ViewModels.Static
+@implements IUsesLayout<_PostLayout, PostLayout>
+
+<article class="hcenter">
+    <div>
+        @Model.HeaderLabel: @Model.HeaderValue<br/>
+        Link: <a href="@Model.LinkPath"></a><br/>
+        Article size: @Model.Size
+    </div>
+    <div>
+        <div>Revision history:</div>
+        <table>
+            @foreach (var rev in Model.Revisions)
+            {
+                <tr class="revision-row">
+                    <td class="revision-number">
+                        @rev.Number
+                    </td>
+                    <td class="revision-common">
+                        Created: @rev.Created.ToString("yyyy-MM-dd HH:mm:ss")<br/>
+                        Author: @rev.AuthorHandle
+                    </td>
+                    <td>
+                        @switch (rev)
+                        {
+                            case CsSsg.Src.Static.Revision r:
+                                @await RenderPartialAsync(_RevisionEntry.Create(new StaticRevisionViewEntry(
+                                    r.Size, r.ContentType, $"{Model.LinkPath}?revision={r.Number}")))
+                                break;
+                        }
+                    </td>
+                </tr>
+            }
+        </table>
+    </div>
+</article>
+
+<div class="hcenter manage-actions-container">
+    <form class="hcenter" method="POST">
+        <div class="flex-row hcenter">
+            <label for="new-name">New name:</label>
+            <input type="text" minlength="1" maxlength="256" id="new-name" name="newname"/>
+            <input type="submit" name="a_rename" value="Rename" formaction="@Model.RenameActionLink"/>
+        </div>
+        <div class="flex-row hcenter">
+            <label for="confirm-delete">Delete:</label>
+            <input type="checkbox" id="confirm-delete" name="cb_delete"/>
+            <input type="submit" name="a_delete" value="Confirm delete" formaction="@Model.DeleteActionLink"/>
+        </div>
+        <input type="hidden" name="@(Model.Antiforgery.FormFieldName)" value="@(Model.Antiforgery.RequestToken)"/>
+    </form>
+</div>
+
+@functions
+{
+    public PostLayout LayoutModel => Model.Header with { Title = Model.LayoutTitle };
+}

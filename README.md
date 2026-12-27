@@ -115,9 +115,11 @@
   rules, retention/access guidance, and the operational runbook.
 
 ## Media storage:
-- Media blobs use an S3-compatible object store under the `s3storage` feature flag (the deprecated
-  `s3mediastorage` flag is aliased with a warning); the legacy PostgreSQL `media_blobs` backend
-  (`dbmediastorage`) is deprecated and a background worker migrates existing blobs to S3.
+- Media and static asset blobs use an S3-compatible object store under the `s3storage` feature flag
+  (the deprecated `s3mediastorage` flag is aliased with a warning); static assets use the `static`
+  S3 instance/prefix and replace `UseStaticFiles` at `/static/{slug}`. The legacy PostgreSQL
+  `media_blobs` backend (`dbmediastorage`) is deprecated and a background worker migrates existing
+  blobs to S3.
 - S3 instance labels are persisted in the `s3_labels` table mapping each label to `(region, bucket)` for AWS S3
   or `(service_url, bucket)` for Garage/testing mocks and custom S3-compatible endpoints; credentials stay in
   configuration/secrets keyed by label and path-style addressing is derived from whether `service_url` is set.

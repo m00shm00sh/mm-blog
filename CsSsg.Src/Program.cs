@@ -189,13 +189,14 @@ flags.Gate(Features.HtmlApi, () =>
     app.UseMiddleware<AntiforgeryFailureHandlerMiddleware>(envGate);
 });
 app.UseExceptionHandler(_ => { });
-app.AddStaticRoutes("s");
 var cache = app.Services.GetRequiredService<IFusionCache>();
 var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
 var appMetrics = app.Services.GetRequiredService<AppMetrics>();
 app.AddBlogRoutes(flags, loggerFactory, cache, appMetrics, API_PREFIX);
 app.AddMediaRoutes(flags, loggerFactory, app.Services.GetRequiredService<Resolver>(), cache, appMetrics,
     API_PREFIX);
+app.AddStaticAssetRoutes(flags, loggerFactory, app.Services.GetRequiredService<Resolver>(), cache, appMetrics,
+    app.Services.GetService<IOptions<S3StorageOptions>>());
 app.AddUserRoutes(flags, envGate, app.Services.GetSinglePasswordHasher(), cache,
     loggerFactory, app.Services.GetRequiredService<ILoginAttemptLimiter>(), appMetrics, API_PREFIX);
 flags.Gate(Features.JsonApi, () => ApiKeyRoutes.AddApiKeyRoutes(app, API_PREFIX));

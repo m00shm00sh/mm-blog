@@ -1,6 +1,6 @@
 # Blob storage
 
-Media blobs are stored through an S3-compatible object store using `S3StorageHandler`.
+Media and static asset blobs are stored through an S3-compatible object store using `S3StorageHandler`.
 The old PostgreSQL `media_blobs` store (`DbStorageHandler` / `dbmediastorage`) is deprecated but remains
 available for legacy reads, garbage collection, and background migration.
 
@@ -28,7 +28,8 @@ Options under `S3`:
 | `AccessKey` / `SecretKey` (aliases `AccessKeyId` / `SecretAccessKey`) | Optional explicit credentials. Set both together; when omitted the AWS SDK default credential chain is used. |
 | `SessionToken` | Optional token for temporary credentials. |
 | `Prefix` | Object-key prefix inside the bucket. Defaults to `media`; set `""` for bucket root. Stored with the label. |
-| `DefaultInstance` | Label used for new saves and for legacy unlabeled locations. |
+| `DefaultInstance` | Label used for new media saves and for legacy unlabeled locations. |
+| `StaticInstance` | Label used for static asset saves. Defaults to `static`; configure it as an instance with prefix `static`. |
 | `Instances` | Optional map of named instances keyed by label; each entry accepts all of the options above. |
 
 Stored locations encode the instance label and blob UUID as `s3:<label>:<uuid>` (legacy
@@ -57,13 +58,15 @@ Multiple bucket/region instances can share top-level connection defaults:
 {
   "Features": "htmlapi,jsonapi,s3storage",
   "S3": {
-    "DefaultInstance": "primary",
+    "DefaultInstance": "media",
+    "StaticInstance": "static",
     "ServiceUrl": "http://127.0.0.1:3900",
     "AccessKey": "GK...",
     "SecretKey": "...",
     "Instances": {
-      "primary": { "Bucket": "media" },
-      "archive": { "Bucket": "media-archive" }
+      "media": { "Bucket": "storage", "Prefix": "media" },
+      "static": { "Bucket": "storage", "Prefix": "static" },
+      "archive": { "Bucket": "media-archive", "Prefix": "media" }
     }
   }
 }

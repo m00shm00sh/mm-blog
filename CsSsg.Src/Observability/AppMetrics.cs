@@ -26,6 +26,10 @@ internal sealed class AppMetrics
             "Media upload attempts by operation and result.");
         MediaUploadBytes = Meter.CreateHistogram<long>("csssg.media.upload.bytes", "By",
             "Media upload bytes when Content-Length is available.");
+        StaticUploads = Meter.CreateCounter<long>("csssg.static.uploads", "{upload}",
+            "Static upload attempts by operation and result.");
+        StaticUploadBytes = Meter.CreateHistogram<long>("csssg.static.upload.bytes", "By",
+            "Static upload bytes when Content-Length is available.");
         StorageGcSweeps = Meter.CreateCounter<long>("csssg.storage.gc.sweeps", "{sweep}",
             "Storage blob garbage-collection sweeps.");
         StorageGcDeletedBlobs = Meter.CreateCounter<long>("csssg.storage.gc.deleted_blobs", "{blob}",
@@ -55,6 +59,10 @@ internal sealed class AppMetrics
     internal Counter<long> MediaUploads { get; }
 
     internal Histogram<long> MediaUploadBytes { get; }
+
+    internal Counter<long> StaticUploads { get; }
+
+    internal Histogram<long> StaticUploadBytes { get; }
 
     internal Counter<long> StorageGcSweeps { get; }
 
