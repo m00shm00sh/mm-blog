@@ -31,16 +31,21 @@ internal partial class Client
     private readonly HttpClient _client;
 
     public Client(ILoggerFactory loggerFactory, string apiKey, string baseAddress)
-    {
-        _logger = loggerFactory.CreateLogger<Client>();
-        _client = new HttpClient
+        : this(loggerFactory, new HttpClient
         {
             BaseAddress = new Uri(baseAddress)
         }.Also(client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd("csssg-consoleloader/0");
             client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
-        });
+        }))
+    {
+    }
+
+    internal Client(ILoggerFactory loggerFactory, HttpClient client)
+    {
+        _logger = loggerFactory.CreateLogger<Client>();
+        _client = client;
     }
 
     public Task<IReadOnlyList<BulkItemOutcome>> PostBulkJsonAsync<TInput>(string url,

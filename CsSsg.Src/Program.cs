@@ -28,12 +28,7 @@ const string API_PREFIX = "/api/v1";
 Environment.SetEnvironmentVariable("DOTNET_hostBuilder:reloadConfigOnChange", "false");
 
 var builder = WebApplication.CreateSlimBuilder(args);
-if (builder.Configuration.GetSection("S3MediaStorage").Exists())
-    throw new InvalidOperationException(
-        "The S3MediaStorage configuration section is obsolete; configure S3 instead.");
-if (builder.Configuration.GetSection("MediaBlobGc").Exists())
-    throw new InvalidOperationException(
-        "The MediaBlobGc configuration section is obsolete; configure StorageBlobGc instead.");
+ConfigurationValidation.ThrowIfObsoleteSections(builder.Configuration);
 var flags = Features.ParseFeatureFlagsString(
     builder.Configuration.GetFromEnvironmentOrConfig("FEATURES", "Features"));
 var envGate = EnvironmentFeature.FromEnvironment(builder.Environment);

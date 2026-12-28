@@ -18,7 +18,7 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
     private readonly MediaWorker _mediaWorker = new();
     private readonly PostWorker _postWorker = new();
 
-    private sealed record IndexedFile(int Index, string File, string Filename, string ContentType, string Slug);
+    internal sealed record PreparedContent(string File, string Slug, Contents Contents);
 
     internal async Task RunAsync(IReadOnlyList<(string File, DateTime LastWriteUtc)> mediaFiles,
         IReadOnlyList<(string File, DateTime LastWriteUtc)> contentFiles, CancellationToken token)
@@ -27,53 +27,53 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
         await _uploadContentAsync(contentFiles, assetResolutions, token);
     }
 
-    private async Task<Dictionary<string, AssetResolution>> _uploadAssetsAsync(
-        IReadOnlyList<(string File, DateTime LastWriteUtc)> mediaFiles, CancellationToken token)
+    internal static List<MediaUpload> BuildUploads(IReadOnlyList<string> files)
     {
-        var indexed = new List<IndexedFile>();
-        for (var i = 0; i < mediaFiles.Count; i++)
+        var uploads = new List<MediaUpload>();
+        for (var i = 0; i < files.Count; i++)
         {
-            token.ThrowIfCancellationRequested();
-            var file = mediaFiles[i].File;
+            var file = files[i];
             var filename = Path.GetFileName(file);
-            var contentType = MimeTypesMap.GetMimeType(filename);
-            if (contentType is null)
-                throw new InvalidOperationException($"could not infer type for {filename}");
+            var contentType = MimeTypesMap.GetMimeType(filename)
+                ?? throw new InvalidOperationException($"could not infer type for {filename}");
             var slug = MediaEntry.SlugifyFilename(filename);
-            indexed.Add(new IndexedFile(i, file, filename, contentType, slug));
+            uploads.Add(new MediaUpload($"media-{i}", slug, file, filename, contentType));
         }
 
         // Detect local slug collisions before any network upload is attempted.
-        foreach (var group in indexed.GroupBy(item => item.Slug, StringComparer.Ordinal))
+        foreach (var group in uploads.GroupBy(item => item.Slug, StringComparer.Ordinal))
         {
             var matches = group.ToList();
             if (matches.Count > 1)
-                throw new SlugCollisionException(group.Key, [.. matches.Select(m => m.File)]);
+                throw new SlugCollisionException(group.Key, [.. matches.Select(m => m.Path)]);
         }
+        return uploads;
+    }
 
+    private async Task<Dictionary<string, AssetResolution>> _uploadAssetsAsync(
+        IReadOnlyList<(string File, DateTime LastWriteUtc)> mediaFiles, CancellationToken token)
+    {
+        var uploads = BuildUploads([.. mediaFiles.Select(item => item.File)]);
         var resolutions = new Dictionary<string, AssetResolution>(StringComparer.OrdinalIgnoreCase);
-        foreach (var batch in indexed.Chunk(BatchSize))
+        foreach (var batch in uploads.Chunk(BatchSize))
         {
             token.ThrowIfCancellationRequested();
-            var uploads = batch.Select(item =>
-                new MediaUpload($"media-{item.Index}", item.Slug, item.File, item.Filename, item.ContentType))
-                .ToList();
             IReadOnlyList<BulkItemOutcome> outcomes;
             try
             {
-                outcomes = await client.PostBulkMediaUpsertAsync(uploads, token);
+                outcomes = await client.PostBulkMediaUpsertAsync(batch, token);
             }
             catch (HttpRequestException e)
             {
                 foreach (var item in batch)
                 {
                     resolutions[item.Filename] = AssetResolution.Failed();
-                    LogFileResult(item.File, $"Error: {(int?)e.StatusCode}: {e.Message}");
+                    LogFileResult(item.Path, $"Error: {(int?)e.StatusCode}: {e.Message}");
                 }
                 continue;
             }
 
-            var successes = new List<(IndexedFile Item, string Slug)>();
+            var successes = new List<(MediaUpload Item, string Slug)>();
             for (var i = 0; i < batch.Length; i++)
             {
                 var item = batch[i];
@@ -81,14 +81,14 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
                 if (outcome is not { Success: true })
                 {
                     resolutions[item.Filename] = AssetResolution.Failed();
-                    LogFileResult(item.File, $"Error: {outcome?.ErrorMessage ?? "missing bulk upsert result"}");
+                    LogFileResult(item.Path, $"Error: {outcome?.ErrorMessage ?? "missing bulk upsert result"}");
                     continue;
                 }
 
                 var resolvedSlug = _extractSlug(outcome.Data) ?? item.Slug;
                 successes.Add((item, resolvedSlug));
                 resolutions[item.Filename] = AssetResolution.Success(resolvedSlug);
-                LogFileResult(item.File, $"Success: {resolvedSlug}");
+                LogFileResult(item.Path, $"Success: {resolvedSlug}");
             }
 
             if (successes.Count == 0)
@@ -101,39 +101,51 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
                     continue;
                 var item = successes[i].Item;
                 resolutions[item.Filename] = AssetResolution.Failed();
-                LogFileResult(item.File, $"Error: {error}");
+                LogFileResult(item.Path, $"Error: {error}");
             }
         }
 
         return resolutions;
     }
 
-    private async Task _uploadContentAsync(IReadOnlyList<(string File, DateTime LastWriteUtc)> contentFiles,
-        IReadOnlyDictionary<string, AssetResolution> assetResolutions, CancellationToken token)
+    internal static async Task<(List<PreparedContent> Posts, List<(string File, string Error)> Errors)>
+        PrepareContentAsync(IReadOnlyList<string> files,
+            IReadOnlyDictionary<string, AssetResolution> assetResolutions, CancellationToken token)
     {
-        var posts = new List<(string File, string Slug, Contents Contents)>();
-        foreach (var (file, _) in contentFiles)
+        var posts = new List<PreparedContent>();
+        var errors = new List<(string File, string Error)>();
+        foreach (var file in files)
         {
             token.ThrowIfCancellationRequested();
             var markdown = await File.ReadAllTextAsync(file, token);
             var rewrite = MarkdownHandler.RewriteMediaLinks(markdown, assetResolutions);
             if (rewrite.FailedAssets.Count > 0)
             {
-                LogFileResult(file,
-                    $"Error: referenced asset upload failed: {string.Join(", ", rewrite.FailedAssets)}");
+                errors.Add((file,
+                    $"referenced asset upload failed: {string.Join(", ", rewrite.FailedAssets)}"));
                 continue;
             }
 
             var title = MarkdownHandler.InferTitleOfMarkdownViaH1(rewrite.Markdown);
             if (title is null)
             {
-                LogFileResult(file, "Error: could not infer title from first heading");
+                errors.Add((file, "could not infer title from first heading"));
                 continue;
             }
 
             var contents = new Contents(Title: title, Body: rewrite.Markdown);
-            posts.Add((file, contents.ComputeSlugName(), contents));
+            posts.Add(new PreparedContent(file, contents.ComputeSlugName(), contents));
         }
+        return (posts, errors);
+    }
+
+    private async Task _uploadContentAsync(IReadOnlyList<(string File, DateTime LastWriteUtc)> contentFiles,
+        IReadOnlyDictionary<string, AssetResolution> assetResolutions, CancellationToken token)
+    {
+        var (posts, prepareErrors) = await PrepareContentAsync(
+            [.. contentFiles.Select(item => item.File)], assetResolutions, token);
+        foreach (var (file, error) in prepareErrors)
+            LogFileResult(file, $"Error: {error}");
 
         foreach (var batch in posts.Chunk(BatchSize))
         {
