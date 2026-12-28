@@ -16,7 +16,7 @@ public interface IHasTags
 
 [JsonPolymorphic]
 [JsonDerivedType(typeof(Revision), typeDiscriminator: "post_revision")]
-[JsonDerivedType(typeof(Media.Revision), typeDiscriminator: "media_revision")]
+[JsonDerivedType(typeof(ContentRevision), typeDiscriminator: "media_revision")]
 [JsonDerivedType(typeof(TagRevision), typeDiscriminator: "tag_revision")]
 [JsonDerivedType(typeof(CommentRevision), typeDiscriminator: "comment_revision")]
 public interface IRevision
@@ -27,7 +27,7 @@ public interface IRevision
 
 [JsonPolymorphic]
 [JsonDerivedType(typeof(Revision), typeDiscriminator: "post_revision")]
-[JsonDerivedType(typeof(Media.Revision), typeDiscriminator: "media_revision")]
+[JsonDerivedType(typeof(ContentRevision), typeDiscriminator: "media_revision")]
 [JsonDerivedType(typeof(TagRevision), typeDiscriminator: "tag_revision")]
 public interface IRevisionWithAuthor : IRevision
 {

@@ -10,7 +10,7 @@ using CsSsg.Src.Static;
 
 using CsSsg.Test.Fixtures;
 using CsSsg.Test.Post;
-using StaticObject = CsSsg.Src.Static.Object;
+using StaticObject = CsSsg.Src.SharedTypes.ContentBlob;
 
 namespace CsSsg.Test.Static;
 

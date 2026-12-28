@@ -87,7 +87,7 @@ public class DomainOperationTests
         var appMetrics = TestMetrics.Create();
         using var metrics = new MetricCapture(appMetrics.Meter);
 
-        using (var operation = MediaUploadOperation.Start(appMetrics, "test-upload", 123))
+        using (var operation = ContentUploadOperation.Start(appMetrics, UploadMetricKind.Media, "test-upload", 123))
         {
             operation.SetResult(Either<Failure, string>.Right("slug"));
         }

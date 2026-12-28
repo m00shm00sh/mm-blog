@@ -1,11 +1,10 @@
-using System.Diagnostics.Metrics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using CsSsg.Src.Db;
-using CsSsg.Src.Observability;
 using CsSsg.Src.Storage;
 
 using CsSsg.Test.Fixtures;
@@ -16,7 +15,7 @@ namespace CsSsg.Test.Storage;
 public class StorageGcEdgeTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
     private readonly Func<AppDbContext> _contextFactory = fixture.CreateContext;
-    private readonly ILoggerFactory _loggerFactory = LoggerFactory.Create(builder => { });
+    private readonly NullLoggerFactory _loggerFactory = NullLoggerFactory.Instance;
 
     private Resolver MakeResolver()
     {
@@ -46,21 +45,7 @@ public class StorageGcEdgeTests(PostgresFixture fixture) : IClassFixture<Postgre
     public async Task TestGc_SweepFailureEmitsFailureMetricAndExecuteLogs()
     {
         var metrics = TestMetrics.Create();
-        var measurements = new List<string>();
-        using var listener = new MeterListener
-        {
-            InstrumentPublished = (instrument, l) =>
-            {
-                if (ReferenceEquals(instrument.Meter, metrics.Meter))
-                    l.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((instrument, _, _, _) =>
-        {
-            if (instrument.Name == "csssg.storage.gc.failures")
-                measurements.Add(instrument.Name);
-        });
-        listener.Start();
+        using var metricCapture = new LongMetricCapture(metrics);
 
         var services = new ServiceCollection();
         await using var provider = services.BuildServiceProvider();
@@ -73,7 +58,8 @@ public class StorageGcEdgeTests(PostgresFixture fixture) : IClassFixture<Postgre
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => collector.SweepAsync(TestContext.Current.CancellationToken));
-        Assert.Single(measurements);
+        Assert.Single(metricCapture.Measurements,
+            m => m.Instrument == "csssg.storage.gc.failures");
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         await collector.StartAsync(cts.Token);

@@ -16,6 +16,11 @@ internal sealed record BulkItemOutcome(int Index, int Status, BulkError? Error, 
     public bool Success => Status is >= 200 and < 300;
 
     public string? ErrorMessage => Error is null ? null : $"{Status}: {Error.Message}";
+
+    public string? Slug => Data is { ValueKind: JsonValueKind.Object } element
+                           && element.TryGetProperty("slug", out var slug)
+        ? slug.GetString()
+        : null;
 }
 
 internal partial class Client

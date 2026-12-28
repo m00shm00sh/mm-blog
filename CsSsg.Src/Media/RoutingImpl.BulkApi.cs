@@ -210,7 +210,7 @@ internal partial class RoutingImpl
                 ? "application/octet-stream"
                 : file.ContentType;
             var result = await DoSubmitMediaCreationAsync(file.FileName,
-                new Object(contentType, ":inline:", -1), stream, auth, conns, token, file.Length);
+                new ContentBlob(contentType, ":inline:", -1), stream, auth, conns, token, file.Length);
             return result.Match(
                 slug => BulkResults.Success(index, item.Id, StatusCodes.Status201Created, new { slug }),
                 failure => BulkResults.FromFailure(index, item.Id, failure));
@@ -239,7 +239,7 @@ internal partial class RoutingImpl
                 ? "application/octet-stream"
                 : file.ContentType;
             var result = await DoSubmitMediaEditForNameAsync(slug, auth,
-                new Object(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken, conns,
+                new ContentBlob(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken, conns,
                 token, file.Length);
             return result.Match(
                 failure => BulkResults.FromFailure(index, item.Id, failure),
@@ -268,7 +268,7 @@ internal partial class RoutingImpl
                 var permission = authorized.Match(p => p, _ => throw new InvalidOperationException());
                 await using var stream = file.OpenReadStream();
                 var result = await DoSubmitMediaEditForNameAsync(slug, auth,
-                    new Object(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken,
+                    new ContentBlob(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken,
                     conns, token, file.Length);
                 return result.Match(
                     failure => BulkResults.FromFailure(index, item.Id, failure),
@@ -283,7 +283,7 @@ internal partial class RoutingImpl
             if (create.Match(_ => false, f => true))
                 return BulkResults.FromFailure(index, item.Id, Failure.NotFound);
             await using var createStream = file.OpenReadStream();
-            var created = await DoSubmitMediaCreationAsync(slug, new Object(contentType, ":inline:", -1),
+            var created = await DoSubmitMediaCreationAsync(slug, new ContentBlob(contentType, ":inline:", -1),
                 createStream, auth, conns, token, file.Length);
             return created.Match(
                 inserted => BulkResults.Success(index, item.Id, StatusCodes.Status201Created,

@@ -9,7 +9,7 @@ using CsSsg.Src.Filters;
 using CsSsg.Src.Media;
 using CsSsg.Src.Storage;
 using static CsSsg.Src.Media.FilterConfigurationExtensions;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 using static CsSsg.Src.Post.IManageCommand;
 using RepositoryConstants = CsSsg.Src.Post.RepositoryConstants;
 using SharedContent = CsSsg.Src.Post.SharedContent;

@@ -8,7 +8,7 @@ using CsSsg.Src.Db;
 using CsSsg.Src.Media;
 using CsSsg.Src.User;
 using static CsSsg.Src.User.RoutingExtensions;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 
 using CsSsg.Test.Fixtures;
 using CsSsg.Test.SharedTypes;

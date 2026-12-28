@@ -5,7 +5,7 @@ using CsSsg.Src.Auth;
 using CsSsg.Src.Media;
 using CsSsg.Src.Storage;
 using CsSsg.Src.SharedTypes;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 using SharedContent = CsSsg.Src.Post.SharedContent;
 using Routing = CsSsg.Src.Media.Routing;
 

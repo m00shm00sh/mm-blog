@@ -1016,7 +1016,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
                 response.EnsureSuccessStatusCode();
                 var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
                 slugRef.Value = slugName!;
-                return new Src.Media.Revision
+                return new Src.SharedTypes.ContentRevision
                 {
                     AuthorHandle = userEmail,
                     Number = 1
@@ -1034,7 +1034,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
                     var response = await client.ApiPutFileWithBearerAsync($"/media/{slug}", bearer, file,
                         TestContext.Current.CancellationToken);
                     Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-                    return new Src.Media.Revision
+                    return new Src.SharedTypes.ContentRevision
                     {
                         AuthorHandle = userEmail,
                         Number = revIdx + 1

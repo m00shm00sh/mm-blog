@@ -7,6 +7,7 @@ using NpgsqlTypes;
 
 using CsSsg.Src.Db;
 using CsSsg.Src.SharedTypes;
+using CsSsg.Src.Storage;
 
 namespace CsSsg.Src.Media;
 
@@ -141,16 +142,6 @@ internal static class RepositorySupport
         }
     }
 
-    extension(long l)
-    {
-        private int AssertLength()
-        {
-            if (l is < 0 or > int.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(l));
-            return (int)l;
-        }
-    }
-
     internal static Medium MakeMediaRow(Guid authorId, string slug)
         => new()
         {
@@ -158,13 +149,13 @@ internal static class RepositorySupport
             AuthorId = authorId,
         };
 
-    extension(Object entry)
+    extension(ContentBlob entry)
     {
         internal MediaRevision ToRevisionRow(Guid authorId)
             => new()
             {
                 ContentType = entry.ContentType,
-                ContentLength = entry.Size.AssertLength(),
+                ContentLength = entry.Size.AssertContentLength(),
                 Location = entry.ContentLocation,
                 AuthorId = authorId
             };
@@ -174,7 +165,7 @@ internal static class RepositorySupport
         /// </summary>
         /// <returns>a <see cref="Failure"/> describing the invalid field, or <c>null</c> when valid</returns>
         internal Failure? CheckValidity()
-            => ValidateMediaFields(entry.Size, entry.ContentType, entry.ContentLocation);
+            => ContentBlobSupport.Validate(entry.Size, entry.ContentType, entry.ContentLocation);
     }
 
     extension(Medium medium)
@@ -183,7 +174,7 @@ internal static class RepositorySupport
         {
             if (string.IsNullOrEmpty(medium.Slug))
                 return Failure.Conflict;
-            if (medium.Slug.Length > RepositoryConstants.MEDIA_SLUG_MAXLEN)
+            if (medium.Slug.Length > ContentBlobSupport.SLUG_MAXLEN)
                 return Failure.TooLong;
             return null;
         }
@@ -192,23 +183,7 @@ internal static class RepositorySupport
     extension(MediaRevision revision)
     {
         internal Failure? CheckValidity()
-            => ValidateMediaFields(revision.ContentLength, revision.ContentType, revision.Location);
+            => ContentBlobSupport.Validate(revision.ContentLength, revision.ContentType, revision.Location);
     }
 
-    private static Failure? ValidateMediaFields(long size, string contentType, string location)
-    {
-        if (size < 0)
-            return Failure.Conflict;
-        if (size > int.MaxValue)
-            return Failure.TooLong;
-        if (string.IsNullOrWhiteSpace(contentType))
-            return Failure.Conflict;
-        if (contentType.Length > RepositoryConstants.MEDIA_CTYPE_MAXLEN)
-            return Failure.TooLong;
-        if (string.IsNullOrWhiteSpace(location))
-            return Failure.Conflict;
-        if (location.Length > RepositoryConstants.MEDIA_LOCATION_MAXLEN)
-            return Failure.TooLong;
-        return null;
-    }
 }

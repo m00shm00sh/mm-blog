@@ -18,7 +18,7 @@ using CsSsg.Test.StreamSupport;
 using PostRouting = CsSsg.Src.Post.Routing;
 using MediaRouteLogger = CsSsg.Src.Media.Routing;
 using MediaRoutingBuilder = CsSsg.Test.Media.MediaRouting;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 
 namespace CsSsg.Test.User;
 

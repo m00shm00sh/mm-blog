@@ -1,4 +1,3 @@
-using System.Text.Json;
 using HeyRed.Mime;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +12,7 @@ namespace CsSsg.ConsoleLoader.Worker;
 /// </summary>
 internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client client)
 {
-    private const int BatchSize = FileWorker.BatchSize;
+    private const int BatchSize = 50;
     private readonly ILogger<LoadRunner> _logger = loggerFactory.CreateLogger<LoadRunner>();
     private readonly MediaWorker _mediaWorker = new();
     private readonly PostWorker _postWorker = new();
@@ -58,46 +57,26 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
         foreach (var batch in uploads.Chunk(BatchSize))
         {
             token.ThrowIfCancellationRequested();
-            IReadOnlyList<BulkItemOutcome> outcomes;
-            try
+            var (successes, sendErrors) = await _sendBatchAsync(batch,
+                items => client.PostBulkMediaUpsertAsync(items, token), item => item.Slug);
+            foreach (var (item, error) in sendErrors)
             {
-                outcomes = await client.PostBulkMediaUpsertAsync(batch, token);
+                resolutions[item.Filename] = AssetResolution.Failed();
+                LogFileResult(item.Path, $"Error: {error}");
             }
-            catch (HttpRequestException e)
+            foreach (var (item, resolvedSlug) in successes)
             {
-                foreach (var item in batch)
-                {
-                    resolutions[item.Filename] = AssetResolution.Failed();
-                    LogFileResult(item.Path, $"Error: {(int?)e.StatusCode}: {e.Message}");
-                }
-                continue;
-            }
-
-            var successes = new List<(MediaUpload Item, string Slug)>();
-            for (var i = 0; i < batch.Length; i++)
-            {
-                var item = batch[i];
-                var outcome = i < outcomes.Count ? outcomes[i] : null;
-                if (outcome is not { Success: true })
-                {
-                    resolutions[item.Filename] = AssetResolution.Failed();
-                    LogFileResult(item.Path, $"Error: {outcome?.ErrorMessage ?? "missing bulk upsert result"}");
-                    continue;
-                }
-
-                var resolvedSlug = _extractSlug(outcome.Data) ?? item.Slug;
-                successes.Add((item, resolvedSlug));
                 resolutions[item.Filename] = AssetResolution.Success(resolvedSlug);
                 LogFileResult(item.Path, $"Success: {resolvedSlug}");
             }
 
             if (successes.Count == 0)
                 continue;
-            var errors = await _mediaWorker.BulkSetTagsAsync(
+            var tagErrors = await _mediaWorker.BulkSetTagsAsync(
                 [.. successes.Select(s => s.Slug)], client, token);
-            for (var i = 0; i < successes.Count && i < errors.Count; i++)
+            for (var i = 0; i < successes.Count && i < tagErrors.Count; i++)
             {
-                if (errors[i] is not { } error)
+                if (tagErrors[i] is not { } error)
                     continue;
                 var item = successes[i].Item;
                 resolutions[item.Filename] = AssetResolution.Failed();
@@ -152,48 +131,64 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
             token.ThrowIfCancellationRequested();
             var items = batch.Select((post, index) =>
                 new BulkItem<Contents>($"post-{index}", new BulkTarget(Slug: post.Slug), post.Contents)).ToList();
-            IReadOnlyList<BulkItemOutcome> outcomes;
-            try
+            var (successes, sendErrors) = await _sendBatchAsync(items,
+                request => client.PostBulkJsonAsync("/api/v1/bulk/blog/upsert", request, token),
+                item => item.Target!.Slug!);
+            foreach (var (item, error) in sendErrors)
             {
-                outcomes = await client.PostBulkJsonAsync("/api/v1/bulk/blog/upsert", items, token);
+                var file = batch[items.IndexOf(item)].File;
+                LogFileResult(file, $"Error: {error}");
             }
-            catch (HttpRequestException e)
-            {
-                foreach (var post in batch)
-                    LogFileResult(post.File, $"Error: {(int?)e.StatusCode}: {e.Message}");
-                continue;
-            }
-
             var successful = new List<(string File, string Slug)>();
-            for (var i = 0; i < batch.Length; i++)
+            for (var i = 0; i < successes.Count; i++)
             {
-                var post = batch[i];
-                var outcome = i < outcomes.Count ? outcomes[i] : null;
-                if (outcome is not { Success: true })
-                {
-                    LogFileResult(post.File, $"Error: {outcome?.ErrorMessage ?? "missing bulk upsert result"}");
-                    continue;
-                }
-                var slug = _extractSlug(outcome.Data) ?? post.Slug;
-                successful.Add((post.File, slug));
-                LogFileResult(post.File, $"Success: {slug}");
+                var item = successes[i].Item;
+                var file = batch[items.IndexOf(item)].File;
+                successful.Add((file, successes[i].Slug));
+                LogFileResult(file, $"Success: {successes[i].Slug}");
             }
 
             if (successful.Count == 0)
                 continue;
-            var errors = await _postWorker.BulkSetTagsAsync(
+            var tagErrors = await _postWorker.BulkSetTagsAsync(
                 [.. successful.Select(s => s.Slug)], client, token);
-            for (var i = 0; i < successful.Count && i < errors.Count; i++)
-                if (errors[i] is { } error)
+            for (var i = 0; i < successful.Count && i < tagErrors.Count; i++)
+                if (tagErrors[i] is { } error)
                     LogFileResult(successful[i].File, $"Error: {error}");
         }
     }
 
-    private static string? _extractSlug(JsonElement? data)
-        => data is { ValueKind: JsonValueKind.Object } element
-           && element.TryGetProperty("slug", out var slug)
-            ? slug.GetString()
-            : null;
+    private static async Task<(List<(T Item, string Slug)> Successes, List<(T Item, string Error)> Errors)>
+        _sendBatchAsync<T>(IReadOnlyList<T> batch,
+            Func<IReadOnlyList<T>, Task<IReadOnlyList<BulkItemOutcome>>> sendAsync,
+            Func<T, string> fallbackSlug)
+    {
+        IReadOnlyList<BulkItemOutcome> outcomes;
+        try
+        {
+            outcomes = await sendAsync(batch);
+        }
+        catch (HttpRequestException e)
+        {
+            return ([], [.. batch.Select(item =>
+                (item, $"{(int?)e.StatusCode}: {e.Message}"))]);
+        }
+
+        var successes = new List<(T Item, string Slug)>();
+        var errors = new List<(T Item, string Error)>();
+        for (var i = 0; i < batch.Count; i++)
+        {
+            var item = batch[i];
+            var outcome = i < outcomes.Count ? outcomes[i] : null;
+            if (outcome is not { Success: true })
+            {
+                errors.Add((item, outcome?.ErrorMessage ?? "missing bulk upsert result"));
+                continue;
+            }
+            successes.Add((item, outcome.Slug ?? fallbackSlug(item)));
+        }
+        return (successes, errors);
+    }
 
     [LoggerMessage(LogLevel.Information, "{file}: {result}")]
     partial void LogFileResult(string file, string result);

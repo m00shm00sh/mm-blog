@@ -9,7 +9,7 @@ using CsSsg.Src.Media;
 using CsSsg.Src.Storage;
 using CsSsg.Src.Observability;
 using CsSsg.Src.SharedTypes;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 
 using CsSsg.Test.Post;
 using CsSsg.Test.SharedTypes;
@@ -89,21 +89,7 @@ public partial class ApiTests
         await _registerInflightAsync(db, location, now - TimeSpan.FromHours(2), InflightBlobState.PendingWrite);
 
         var metrics = TestMetrics.Create();
-        var measurements = new List<(string Instrument, double Value)>();
-        using var meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (ReferenceEquals(instrument.Meter, metrics.Meter))
-                    listener.EnableMeasurementEvents(instrument);
-            }
-        };
-        meterListener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
-        {
-            lock (measurements)
-                measurements.Add((instrument.Name, value));
-        });
-        meterListener.Start();
+        using var metricCapture = new LongMetricCapture(metrics);
 
         var activities = new List<Activity>();
         using var activityListener = new ActivityListener
@@ -139,9 +125,7 @@ public partial class ApiTests
 
         await collector.SweepAsync(TestContext.Current.CancellationToken);
 
-        (string Instrument, double Value)[] measurementSnapshot;
-        lock (measurements)
-            measurementSnapshot = measurements.ToArray();
+        (string Instrument, double Value)[] measurementSnapshot = [.. metricCapture.Measurements];
         Activity[] activitySnapshot;
         lock (activities)
             activitySnapshot = activities.ToArray();

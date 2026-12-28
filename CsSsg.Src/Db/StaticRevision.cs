@@ -4,7 +4,7 @@ namespace CsSsg.Src.Db;
 
 [SuppressMessage("ReSharper", "ClassWithVirtualMembersNeverInherited.Global")]
 [SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Global")]
-public class StaticRevision : IRevisionWithAuthor
+public class StaticRevision : IStoredContentRevision
 {
     public Guid Id { get; set; }
 

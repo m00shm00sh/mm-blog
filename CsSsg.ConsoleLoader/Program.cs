@@ -24,8 +24,7 @@ async Task<List<(string File, DateTime LastWriteUtc)>> EnumerateAsync(LoaderType
     var files = new List<(string File, DateTime LastWriteUtc)>();
     foreach (var dir in config.Dir.Where(d => d.Type == type))
     {
-        var dirWorker = new DirectoryWorker(loggerFactory, dir.NameFilter,
-            new FileWorker(loggerFactory, type == LoaderType.Content ? new PostWorker() : new MediaWorker(), client));
+        using var dirWorker = new DirectoryWorker(dir.NameFilter);
         files.AddRange(await dirWorker.EnumerateFilesAsync(dir.Path, canceller.Token));
     }
     return files;

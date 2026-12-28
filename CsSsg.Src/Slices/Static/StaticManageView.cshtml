@@ -23,8 +23,8 @@
                     <td>
                         @switch (rev)
                         {
-                            case CsSsg.Src.Static.Revision r:
-                                @await RenderPartialAsync(_RevisionEntry.Create(new StaticRevisionViewEntry(
+                            case CsSsg.Src.SharedTypes.ContentRevision r:
+                                @await RenderPartialAsync(_RevisionEntry.Create(new MediaRevisionViewEntry(
                                     r.Size, r.ContentType, $"{Model.LinkPath}?revision={r.Number}")))
                                 break;
                         }

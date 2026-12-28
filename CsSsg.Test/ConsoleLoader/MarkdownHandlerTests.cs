@@ -2,7 +2,7 @@ extern alias Loader;
 
 using System.Net;
 using System.Text;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Loader::CsSsg.ConsoleLoader;
 using Loader::CsSsg.ConsoleLoader.Worker;
@@ -97,8 +97,9 @@ public class MarkdownHandlerTests
         var content = directory.WriteFile("blog/post.md",
             "# Post\n\n![Image](../media/a.png)");
         var handler = new RecordingHandler();
-        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://loader.test") };
-        using var loggerFactory = LoggerFactory.Create(builder => { });
+        using var http = new HttpClient(handler);
+        http.BaseAddress = new Uri("http://loader.test");
+        var loggerFactory = NullLoggerFactory.Instance;
         var client = new Client(loggerFactory, http);
         var runner = new LoadRunner(loggerFactory, client);
 
@@ -117,7 +118,7 @@ public class MarkdownHandlerTests
 
     private sealed class TempDirectory : IDisposable
     {
-        internal string Path { get; } = Directory.CreateTempSubdirectory("csssg-loader-").FullName;
+        private string Path { get; } = Directory.CreateTempSubdirectory("csssg-loader-").FullName;
 
         internal string WriteFile(string relativePath, string contents)
         {

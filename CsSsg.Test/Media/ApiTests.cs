@@ -10,7 +10,7 @@ using CsSsg.Src.Filters;
 using CsSsg.Src.Media;
 using CsSsg.Src.Storage;
 using CsSsg.Src.Post;
-using Revision = CsSsg.Src.Media.Revision;
+using Revision = CsSsg.Src.SharedTypes.ContentRevision;
 using Routing = CsSsg.Src.Media.Routing;
 using static CsSsg.Src.Media.RoutingImpl;
 using static CsSsg.Src.Post.IManageCommand;

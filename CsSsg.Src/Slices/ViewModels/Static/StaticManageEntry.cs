@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Antiforgery;
 
 using CsSsg.Src.Post;
@@ -34,26 +33,4 @@ public record StaticManageEntry : ManageEntryBase
     public override string LayoutTitle => $"Manage static asset: {SlugName}";
 
     public override string LinkPath => $"/static/{SlugName}";
-}
-
-public record StaticRevisionViewEntry : RevisionViewBase
-{
-    public StaticRevisionViewEntry(long size, string contentType, string linkAtRevision)
-        : base(linkAtRevision)
-    {
-        Size = size;
-        ContentType = contentType;
-    }
-
-    private long Size { get; }
-
-    private string ContentType { get; }
-
-    public override string Label1 => "Content type";
-
-    public override string Value1 => ContentType;
-
-    public override string Label2 => "Size";
-
-    public override string Value2 => Size.ToString(CultureInfo.InvariantCulture);
 }

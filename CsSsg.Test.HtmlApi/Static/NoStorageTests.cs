@@ -5,15 +5,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-using CsSsg.Src.Db;
 using CsSsg.Src.Program;
-using CsSsg.Src.User;
 
 using CsSsg.Test.Fixtures;
 using CsSsg.Test.HtmlApi.Fixture;
 using CsSsg.Test.HtmlApi.Http;
 using CsSsg.Test.StreamSupport;
-using CsSsg.Test.User;
 using static CsSsg.Test.HtmlApi.Http.RequestUtils;
 
 namespace CsSsg.Test.HtmlApi.Static;
@@ -39,8 +36,6 @@ public class NoStorageTests : IClassFixture<PostgresFixture>, IClassFixture<Pass
     private readonly ILogger<NoStorageTests> _logger;
     private readonly HttpClient _client;
     private readonly PostgresFixture _dbFixture;
-    private static int _userCounter;
-
     public NoStorageTests(PostgresFixture fixture, PasswordHashingFixture hashingFixture,
         GarageFixture garageFixture, ITestOutputHelper outputHelper)
     {
@@ -55,44 +50,10 @@ public class NoStorageTests : IClassFixture<PostgresFixture>, IClassFixture<Pass
             .CreateLogger<NoStorageTests>();
     }
 
-    private static Request NextUserDetails()
-    {
-        var next = Interlocked.Increment(ref _userCounter);
-        return new Request($"{next:00}@test!nostorage-static", $"testnostorage{next}");
-    }
-
-    private async Task<(Request User, string Session)> SignupAdminAsync()
-    {
-        var user = NextUserDetails();
-        var response = await _client.PostProtectedFormAsync(
-            "/auth/login", "name=signupButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["email"] = user.Email,
-                ["password"] = user.Password
-            }, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        await using (var db = _dbFixture.CreateContext())
-            await AdminRoleTestSupport.GrantRoleAsync(db, user.Email,
-                (RoleNamespace.Special, AdminRoleTestSupport.TAG_ADMIN_CONTENT),
-                TestContext.Current.CancellationToken);
-        response = await _client.PostProtectedFormAsync(
-            "/auth/login", "name=loginButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["email"] = user.Email,
-                ["password"] = user.Password
-            }, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var session = response.TryGetSessionCookie();
-        Assert.NotNull(session);
-        return (user, session);
-    }
-
     [Fact]
     public async Task TestStaticUploadAndFetchWithoutStorageHandlerReturn503()
     {
-        var (user, session) = await SignupAdminAsync();
+        var (user, session) = await StaticTestSupport.SignupAdminAsync(_client, _dbFixture);
         await using var stream = new RepeatingByteStream(65, 1);
         var uploadResponse = await _client.PostProtectedMultipartFormAsync(
             "/static/-new", "name=submitButton".AsFormSubmitSelector(),

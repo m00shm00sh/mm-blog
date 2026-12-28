@@ -1,4 +1,3 @@
-using EntityFrameworkCore.Locking;
 using LanguageExt;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,20 +5,11 @@ using CsSsg.Src.Db;
 using CsSsg.Src.Observability;
 using CsSsg.Src.Post;
 using CsSsg.Src.SharedTypes;
-using CsSsg.Src.Storage;
-using System.Diagnostics.CodeAnalysis;
 using static CsSsg.Src.Post.SharedContent;
+using static CsSsg.Src.Post.SharedContentFiles;
 using IRevisionWithAuthor = CsSsg.Src.Post.IRevisionWithAuthor;
 
 namespace CsSsg.Src.Static;
-
-[SuppressMessage("ReSharper", "InconsistentNaming")]
-internal static class RepositoryConstants
-{
-    internal const int STATIC_SLUG_MAXLEN = 245;
-    internal const int STATIC_CTYPE_MAXLEN = 255;
-    internal const int STATIC_LOCATION_MAXLEN = 255;
-}
 
 internal static class RepositorySupport
 {
@@ -31,19 +21,19 @@ internal static class RepositorySupport
             NumberOfRevisions = 1
         };
 
-    extension(Object entry)
+    extension(ContentBlob entry)
     {
         internal StaticRevision ToRevisionRow(Guid authorId)
             => new()
             {
                 ContentType = entry.ContentType,
-                ContentLength = entry.Size.AssertLength(),
+                ContentLength = entry.Size.AssertContentLength(),
                 Location = entry.ContentLocation,
                 AuthorId = authorId
             };
 
         internal Failure? CheckValidity()
-            => ValidateStaticFields(entry.Size, entry.ContentType, entry.ContentLocation);
+            => ContentBlobSupport.Validate(entry.Size, entry.ContentType, entry.ContentLocation);
     }
 
     extension(StaticAsset asset)
@@ -52,7 +42,7 @@ internal static class RepositorySupport
         {
             if (string.IsNullOrEmpty(asset.Slug))
                 return Failure.Conflict;
-            if (asset.Slug.Length > RepositoryConstants.STATIC_SLUG_MAXLEN)
+            if (asset.Slug.Length > ContentBlobSupport.SLUG_MAXLEN)
                 return Failure.TooLong;
             return null;
         }
@@ -61,38 +51,9 @@ internal static class RepositorySupport
     extension(StaticRevision revision)
     {
         internal Failure? CheckValidity()
-            => ValidateStaticFields(revision.ContentLength, revision.ContentType, revision.Location);
+            => ContentBlobSupport.Validate(revision.ContentLength, revision.ContentType, revision.Location);
     }
 
-    extension(long length)
-    {
-        private int AssertLength()
-        {
-            if (length is < 0 or > int.MaxValue)
-                throw new ArgumentOutOfRangeException(nameof(length));
-            return (int)length;
-        }
-    }
-
-    private static Failure? ValidateStaticFields(long size, string contentType, string location)
-    {
-        switch (size)
-        {
-            case < 0:
-                return Failure.Conflict;
-            case > int.MaxValue:
-                return Failure.TooLong;
-        }
-        if (string.IsNullOrWhiteSpace(contentType))
-            return Failure.Conflict;
-        if (contentType.Length > RepositoryConstants.STATIC_CTYPE_MAXLEN)
-            return Failure.TooLong;
-        if (string.IsNullOrWhiteSpace(location))
-            return Failure.Conflict;
-        if (location.Length > RepositoryConstants.STATIC_LOCATION_MAXLEN)
-            return Failure.TooLong;
-        return null;
-    }
 }
 
 internal static class RepositoryExtensions
@@ -120,7 +81,7 @@ internal static class RepositoryExtensions
                     ContentRevisions = expandRevisions
                         ? a.ContentRevisions
                             .OrderByDescending(r => r.RevisionNumber)
-                            .Select(r => new Revision
+                            .Select(r => new ContentRevision
                             {
                                 Number = r.RevisionNumber,
                                 ContentType = r.ContentType,
@@ -171,38 +132,13 @@ internal static class RepositoryExtensions
                 .ToListAsync(token);
         }
 
-        public async Task<Either<Failure, Object>> GetObjectLocationForSlugAsync(string slug,
+        public Task<Either<Failure, ContentBlob>> GetObjectLocationForSlugAsync(string slug,
             CancellationToken token, int revision = 0)
-        {
-            if (revision < 0)
-                return Failure.NotFound;
-
-            var row = await ctx.StaticAssets.AsNoTracking()
-                .Where(a => a.Slug == slug)
-                .Select(a => new
-                {
-                    Revision = a.ContentRevisions
-                        .Where(r => revision > 0
-                            ? r.RevisionNumber == revision
-                            : r.Id == a.LatestContentRevisionId)
-                        .Select(r => new
-                        {
-                            r.ContentType,
-                            r.ContentLength,
-                            r.UpdatedAt,
-                            r.Location
-                        })
-                        .FirstOrDefault()
-                })
-                .SingleOrDefaultAsync(token);
-            if (row?.Revision is null)
-                return Failure.NotFound;
-            return new Object(row.Revision.ContentType, row.Revision.Location,
-                row.Revision.ContentLength, row.Revision.UpdatedAt);
-        }
+            => ctx.GetObjectLocationForContentAsync<StaticAsset, StaticRevision>(ctx.StaticAssets, slug, revision,
+                null, token);
 
         public async Task<Either<Failure, InsertResult>> CreateNewStaticAsync(Guid userId, string slug,
-            Object entry, CancellationToken token)
+            ContentBlob entry, CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.static.create", "insert");
             var objectValidity = entry.CheckValidity();
@@ -230,30 +166,19 @@ internal static class RepositoryExtensions
 
             toInsert.Id = Guid.CreateVersion7();
             revision.Id = Guid.CreateVersion7();
-            revision.AssetId = toInsert.Id;
-
-            var didResolveDuplicate = false;
-            var insertResult = await ctx.ExecuteFailableTransactionAsync(async _ =>
-            {
-                ctx.ChangeTracker.Clear();
-                toInsert.ContentRevisions.Clear();
-                toInsert.ContentRevisions.Add(revision);
-
-                didResolveDuplicate = await DoCreateSlugInsideTransactionAsync(toInsert,
-                    (row, ct) => TryInsertWithSlugReadbackAsync(ctx, ctx.StaticAssets, row, ct), token);
-
-                ctx.ChangeTracker.Clear();
-                await ctx.RemoveInflightBlobsAsync([revision.Location], token);
-            },
-            async ct => await ctx.StaticAssets.AsNoTracking().AnyAsync(a => a.Id == toInsert.Id, ct),
-            token);
-            var result = insertResult.ToEither(new InsertResult(toInsert.Slug, didResolveDuplicate)).Swap();
+            var result = await ctx.CreateContentWithRevisionAsync(ctx.StaticAssets, toInsert, revision,
+                (asset, rev) =>
+                {
+                    rev.AssetId = asset.Id;
+                    asset.ContentRevisions.Clear();
+                    asset.ContentRevisions.Add(rev);
+                }, token);
             operation.SetResult(result);
             return result;
         }
 
         public async Task<Option<Failure>> UpdateStaticObjectAsync(Guid userId, string slug,
-            Object contents, ConcurrencyToken cToken, CancellationToken token)
+            ContentBlob contents, ConcurrencyToken cToken, CancellationToken token)
         {
             var objectValidity = contents.CheckValidity();
             if (objectValidity is not null)
@@ -265,24 +190,8 @@ internal static class RepositoryExtensions
                 return validity.Value;
 
             revision.Id = Guid.CreateVersion7();
-            var assetId = Guid.Empty;
-
-            return await ctx.ExecuteFailableTransactionAsync(async _ =>
-            {
-                ctx.ChangeTracker.Clear();
-                var row = await RequireForUpdateAsync(ctx, ctx.StaticAssets, slug, cToken, token);
-
-                assetId = row.Id;
-                revision.AssetId = row.Id;
-                ctx.StaticRevisions.Add(revision);
-                await ctx.SaveChangesAsync(token);
-
-                ctx.ChangeTracker.Clear();
-                await ctx.RemoveInflightBlobsAsync([revision.Location], token);
-            },
-            async ct => assetId != Guid.Empty && await ctx.StaticAssets.AsNoTracking()
-                .AnyAsync(a => a.Id == assetId && a.LatestContentRevisionId == revision.Id, ct),
-            token);
+            return await ctx.UpdateContentRevisionAsync(ctx.StaticAssets, ctx.StaticRevisions, slug, revision, cToken,
+                (rev, ownerId) => rev.AssetId = ownerId, token);
         }
 
         public Task<Either<Failure, string>> RenameStaticSlugAsync(Guid userId, string oldSlug, string newSlug,
@@ -293,36 +202,8 @@ internal static class RepositoryExtensions
             ConcurrencyToken cToken, Func<IEnumerable<string>, Option<Failure>> preflight, CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.static.delete", "delete");
-            IEnumerable<string> locations = null!;
-            var failure = await ctx.ExecuteFailableTransactionAsync(async _ =>
-            {
-                var row = await ctx.StaticAssets
-                    .AsNoTracking()
-                    .Where(a => a.Slug == slug)
-                    .ForUpdate()
-                    .Include(a => a.ContentRevisions)
-                    .Select(a => new
-                    {
-                        a.Id,
-                        a.PVer,
-                        Locations = a.ContentRevisions.Select(r => r.Location).ToList()
-                    })
-                    .SingleOrDefaultAsync(token);
-
-                if (row is null)
-                    throw new FailureException(Failure.NotFound);
-                if (row.PVer != cToken.Value)
-                    throw new FailureException(Failure.Conflict);
-
-                locations = row.Locations;
-                preflight(locations).IfSome(f => throw new FailureException(f));
-
-                await ctx.Database.ExecuteSqlAsync($"DELETE FROM static_assets WHERE id={row.Id}", token);
-                await ctx.RegisterInflightDeletesAsync(locations, token);
-            }, token);
-            if (failure.IsNone && locations is null)
-                throw new InvalidOperationException("no failure was detected but no locations were found");
-            var result = failure.ToEither(locations).Swap();
+            var result = await ctx.DeleteContentWithRevisionsAsync<StaticAsset, StaticRevision>(ctx.StaticAssets, slug, cToken,
+                id => DeleteRowByIdAsync<StaticAsset>(ctx, "static_assets", id, token), preflight, token);
             operation.SetResult(result);
             return result;
         }

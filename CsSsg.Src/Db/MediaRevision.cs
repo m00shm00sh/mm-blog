@@ -1,6 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
+
 ﻿namespace CsSsg.Src.Db;
 
-public class MediaRevision : IRevisionWithAuthor
+[SuppressMessage("ReSharper", "ClassWithVirtualMembersNeverInherited.Global")]
+public class MediaRevision : IStoredContentRevision
 {
     public Guid Id { get; set; }
 

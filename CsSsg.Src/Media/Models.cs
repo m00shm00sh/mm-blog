@@ -31,24 +31,4 @@ public readonly record struct Entry(
         => SharedTypes.Slug.SlugifyFilename(fileName);
 }
 
-/// <summary>
-/// A revision entry representing a revision of a Medium.
-/// </summary>
-/// <param name="Number">revision number</param>
-/// <param name="ContentType">MIME type of revision</param>
-/// <param name="Size">length of data at revision</param>
-/// <param name="AuthorHandle">revision author</param>
-/// <param name="Created">revision creation time</param>
-public readonly record struct Revision(
-    int Number,
-    string ContentType, long Size,
-    string AuthorHandle, DateTimeOffset Created
-) : IRevisionWithAuthor;
-
-/// <summary>
-/// Media contents. Contains metadata and location.
-/// </summary>
-public readonly record struct Object(string ContentType, string ContentLocation, long Size,
-    DateTimeOffset? LastModified = null);
-
 public record struct Stats(string ContentType, long Size, PostTags Tags, IEnumerable<IRevisionWithAuthor> Revisions);

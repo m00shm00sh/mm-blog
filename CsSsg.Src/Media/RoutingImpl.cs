@@ -76,19 +76,7 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
         var cToken = ctx.RequireConcurrencyToken();
         var result = await DoGetMediaForNameAsync(name, cToken, conns, token, revision);
         return result.Match<Results<FileStreamHttpResult, ForbidHttpResult, NotFound, Conflict, StatusCodeHttpResult>>(
-            os =>
-            {
-                var (o, s) = os;
-                // the stream owns a database reader; release it when the response completes
-                ctx.Response.RegisterForDispose(s);
-                var file = TypedResults.Stream(
-                    s,
-                    contentType: o.ContentType,
-                    lastModified: o.LastModified);
-                if (file.LastModified is { } lastModified)
-                    ctx.SetModifiedSinceValue(lastModified.UtcDateTime);
-                return file;
-            },
+            os => ContentAssetOperations.StreamBlob(ctx, os.Item1, os.Item2),
             failure => failure switch
             {
                 Failure.NotFound => TypedResults.NotFound(),
@@ -114,11 +102,11 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
     ///     Only the metadata location lookup is cached. The blob contents are intentionally not cached and are
     ///     fetched through the resolver on every request.
     /// </remarks>
-    public async Task<Either<Failure, (Object, Stream)>> DoGetMediaForNameAsync(string slug, ConcurrencyToken cToken,
+    public async Task<Either<Failure, (ContentBlob, Stream)>> DoGetMediaForNameAsync(string slug, ConcurrencyToken cToken,
         StorageConnections conns, CancellationToken token, int revision = 0)
     {
         using var operation = ContentOperation.Start(_metrics, "media", "read");
-        var locationResult = await _cache.GetOrSetAsync<Either<Failure, Object>>(
+        var locationResult = await _cache.GetOrSetAsync<Either<Failure, ContentBlob>>(
             CacheHelpers.LocationKey(slug, revision), async (ctx, _) =>
             {
                 var result = await conns.DbContext.GetObjectLocationForSlug(slug, cToken, token, revision);
@@ -131,16 +119,11 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
 
         switch (locationResult.Case)
         {
-            case Object o:
+            case ContentBlob o:
             {
                 // the blob itself is deliberately not cached; keep the resolver fetch as-is
-                var streamResult = await _resolver.FetchBlobAsync(conns, o.ContentLocation, token);
-                return streamResult.Case switch
-                {
-                    Stream s => operation.Track(Either<Failure, (Object, Stream)>.Right((o, s))),
-                    Failure f => operation.Track(Either<Failure, (Object, Stream)>.Left(f)),
-                    _ => throw new InvalidOperationException("unexpected state: streamResult == bottom")
-                };
+                var fetched = await ContentAssetOperations.FetchBlobAsync(_resolver, conns, o, token);
+                return operation.Track(fetched);
             }
             case Failure f:
                 operation.SetResult(f);
@@ -163,40 +146,30 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
     /// <param name="token">async cancellation token</param>
     /// <returns>a <see cref="Failure"/>, if any occurred, otherwise <c>None</c></returns>
     public async Task<Option<Failure>> DoSubmitMediaEditForNameAsync(
-        string name, ClaimsPrincipal user, Object contents, Stream data, bool isPublic, ConcurrencyToken cToken,
+        string name, ClaimsPrincipal user, ContentBlob contents, Stream data, bool isPublic, ConcurrencyToken cToken,
         StorageConnections conns, CancellationToken token, long? contentLength = null)
     {
         using var operation = ContentOperation.Start(_metrics, "media", "update");
-        using var upload = MediaUploadOperation.Start(_metrics, "edit", contentLength);
+        using var upload = ContentUploadOperation.Start(_metrics, UploadMetricKind.Media, "edit", contentLength);
         var repo = conns.DbContext;
 
         var sizeLimit = await repo.GetUserMediaUploadSizeLimitAsync(user, token);
         var uid = user.TryGetUid() ?? Guid.Empty;
-        var originalData = data;
-        if (await data.BufferIfNotSeekableAsync(sizeLimit, token) is { } o)
-            data = o;
-        else
+        var preparedResult = await ContentAssetOperations.PrepareUploadAsync(data, sizeLimit, token);
+        if (preparedResult.Case is Failure prepareFailure)
         {
-            // the drain on the buffering operation failed because reading was done past the configured limit
-            operation.SetResult(Failure.TooLong);
-            upload.SetResult(Option<Failure>.Some(Failure.TooLong));
-            return Failure.TooLong;
+            operation.SetResult(prepareFailure);
+            upload.SetResult(Option<Failure>.Some(prepareFailure));
+            return prepareFailure;
         }
-
-        try
-        {
-            var dataLength = data.Length;
+        await using var prepared = preparedResult.Match(x => x, _ => throw new InvalidOperationException());
+        var uploadData = prepared.Stream;
+            var dataLength = prepared.Length;
             upload.SetContentLength(dataLength);
-            if (sizeLimit < dataLength)
-            {
-                operation.SetResult(Failure.TooLong);
-                upload.SetResult(Option<Failure>.Some(Failure.TooLong));
-                return Failure.TooLong;
-            }
             contents = contents with { Size = dataLength };
 
-            var locResult = await _resolver.SaveBlobAsync(conns,
-                new BlobStoreRequest(dataLength, contents.ContentType), data, token);
+            var locResult = await ContentAssetOperations.SaveBlobAsync(_resolver, conns, null, contents,
+                uploadData, token);
             switch (locResult.Case)
             {
                 case Failure f:
@@ -213,15 +186,10 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
             {
                 case Failure f:
                     RoutingLogging.LogSubmit_OperationFailed(_logger, "update", f);
-                    var result = (await _resolver.DeleteBlobsAsync(conns, [contents.ContentLocation], token)).ToList();
-                    if (result.Count != 1)
-                        throw new InvalidOperationException(
-                            $"unexpected: we had one blob to delete but {result.Count} were returned");
-                    var delF = result.First().Item2;
-                    if (delF != default)
-                        RoutingLogging.LogSubmit_OperationFailed(_logger, "deleteFile", delF);
-                    // retire the journal row when the compensating delete finished; failures stay for the collector
-                    await repo.RemoveCompletedInflightBlobsAsync(result, token);
+                    await ContentAssetOperations.CompensateDeleteBlobAsync(_resolver, conns,
+                        contents.ContentLocation,
+                        (_, delFailure) => RoutingLogging.LogSubmit_OperationFailed(_logger, "deleteFile", delFailure),
+                        token);
                     operation.SetResult(f);
                     upload.SetResult(Option<Failure>.Some(f));
                     return f;
@@ -236,13 +204,6 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
             operation.SetResult("success");
             upload.SetResult(Option<Failure>.None);
             return Option<Failure>.None;
-        }
-        finally
-        {
-            // only dispose the stream when buffering created a new one; the caller owns the original
-            if (!ReferenceEquals(data, originalData))
-                await data.DisposeAsync();
-        }
     }
 
     /// <summary>
@@ -258,44 +219,34 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
     /// <remarks>
     ///     This function slugifies the filename parameter. There is no need to supply a pre-slugified name.
     /// </remarks>
-    public async Task<Either<Failure, string>> DoSubmitMediaCreationAsync(string filename, Object mEntry, Stream data,
+    public async Task<Either<Failure, string>> DoSubmitMediaCreationAsync(string filename, ContentBlob mEntry, Stream data,
         ClaimsPrincipal user, StorageConnections conns,
         CancellationToken token, long? contentLength = null)
     {
         using var operation = ContentOperation.Start(_metrics, "media", "create");
-        using var upload = MediaUploadOperation.Start(_metrics, "create", contentLength);
+        using var upload = ContentUploadOperation.Start(_metrics, UploadMetricKind.Media, "create", contentLength);
         var repo = conns.DbContext;
 
         var uid = user.TryGetUid() ?? Guid.Empty;
         var sizeLimit = await repo.GetUserMediaUploadSizeLimitAsync(user, token);
-        var originalData = data;
-        if (await data.BufferIfNotSeekableAsync(sizeLimit, token) is { } o)
-            data = o;
-        else
+        var preparedResult = await ContentAssetOperations.PrepareUploadAsync(data, sizeLimit, token);
+        if (preparedResult.Case is Failure prepareFailure)
         {
-            // the drain on the buffering operation failed because reading was done past the configured limit
-            operation.SetResult(Failure.TooLong);
-            upload.SetResult(Either<Failure, string>.Left(Failure.TooLong));
-            return Failure.TooLong;
+            operation.SetResult(prepareFailure);
+            upload.SetResult(Either<Failure, string>.Left(prepareFailure));
+            return prepareFailure;
         }
-
-        try
-        {
-            var dataLength = data.Length;
+        await using var prepared = preparedResult.Match(x => x, _ => throw new InvalidOperationException());
+        var uploadData = prepared.Stream;
+            var dataLength = prepared.Length;
             upload.SetContentLength(dataLength);
-            if (sizeLimit < dataLength)
-            {
-                operation.SetResult(Failure.TooLong);
-                upload.SetResult(Either<Failure, string>.Left(Failure.TooLong));
-                return Failure.TooLong;
-            }
             mEntry = mEntry with { Size = dataLength };
 
             filename = SlugifyFilename(filename);
             RoutingLogging.LogSubmitNew_ForNameWithUidAndPublic(_logger, filename, uid);
 
-            var locResult = await _resolver.SaveBlobAsync(conns,
-                new BlobStoreRequest(dataLength, mEntry.ContentType), data, token);
+            var locResult = await ContentAssetOperations.SaveBlobAsync(_resolver, conns, null, mEntry,
+                uploadData, token);
             switch (locResult.Case)
             {
                 case Failure f:
@@ -318,15 +269,10 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
                     insertResult = inserted;
                     break;
                 case Failure f:
-                    var result = (await _resolver.DeleteBlobsAsync(conns, [mEntry.ContentLocation], token)).ToList();
-                    if (result.Count != 1)
-                        throw new InvalidOperationException(
-                            $"unexpected: we had one blob to delete but {result.Count} were returned");
-                    var delF = result.First().Item2;
-                    if (delF != default)
-                        RoutingLogging.LogSubmit_OperationFailed(_logger, "deleteFile", delF);
-                    // retire the journal row when the compensating delete finished; failures stay for the collector
-                    await repo.RemoveCompletedInflightBlobsAsync(result, token);
+                    await ContentAssetOperations.CompensateDeleteBlobAsync(_resolver, conns,
+                        mEntry.ContentLocation,
+                        (_, delFailure) => RoutingLogging.LogSubmit_OperationFailed(_logger, "deleteFile", delFailure),
+                        token);
                     operation.SetResult(f);
                     upload.SetResult(Either<Failure, string>.Left(f));
                     return f;
@@ -341,13 +287,6 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
             operation.SetResult("success");
             upload.SetResult(Either<Failure, string>.Right(insertResult.InsertedName));
             return insertResult.InsertedName;
-        }
-        finally
-        {
-            // only dispose the stream when buffering created a new one; the caller owns the original
-            if (!ReferenceEquals(data, originalData))
-                await data.DisposeAsync();
-        }
     }
 
     /// <summary>
@@ -534,16 +473,14 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
                 operation.SetResult(f);
                 return f;
             case IEnumerable<string> toDelete:
-                var storageDeleteResult = (await resolver.DeleteBlobsAsync(conns, toDelete, token)).ToList();
-
+                var storageDeleteResult = await ContentAssetOperations.DeleteBlobsAndRetireAsync(
+                    resolver, conns, toDelete, token);
                 foreach (var (s, f) in storageDeleteResult)
                 {
                     // an already-missing blob is not an error
                     if (f != default && f != Failure.NotFound)
                         RoutingLogging.LogSubmit_OperationFailedForUri(_logger, "deleteFile", f, s);
                 }
-                // retire rows whose delete succeeded or found nothing; transient failures remain for the collector
-                await repo.RemoveCompletedInflightBlobsAsync(storageDeleteResult, token);
                 break;
         }
         ContentRoutingLogging.LogUpdaterOrManager_SlugNameInvalidateCachesByUidAndPublic(_logger,

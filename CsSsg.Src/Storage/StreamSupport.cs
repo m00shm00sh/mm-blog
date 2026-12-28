@@ -1,7 +1,7 @@
 using System.Data.Common;
 using Microsoft.AspNetCore.WebUtilities;
 
-namespace CsSsg.Src.Media;
+namespace CsSsg.Src.Storage;
 
 internal static class StreamSupport
 {
