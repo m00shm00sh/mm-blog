@@ -9,45 +9,10 @@ using static CsSsg.Src.Post.SharedContent;
 
 namespace CsSsg.Src.Post;
 
-internal static partial class SharedContentFiles
+internal static class SharedContentFiles
 {
     extension(AppDbContext ctx)
     {
-        internal async Task<Either<Failure, ContentBlob>> GetObjectLocationForContentAsync<TAsset, TRevision>(
-            DbSet<TAsset> table, string slug, int revision, ConcurrencyToken? expectedToken,
-            CancellationToken token)
-            where TAsset : class, IHasAuthorAndSlug, IHasPermissionsVersion, IHasRevision<TRevision>
-            where TRevision : class, IStoredContentRevision
-        {
-            if (revision < 0)
-                return Failure.NotFound;
-            var row = await table.AsNoTracking()
-                .Where(a => a.Slug == slug)
-                .Select(a => new
-                {
-                    a.PVer,
-                    Revision = a.ContentRevisions
-                        .Where(r => revision > 0
-                            ? r.RevisionNumber == revision
-                            : r.Id == a.LatestContentRevisionId)
-                        .Select(r => new
-                        {
-                            r.ContentType,
-                            r.ContentLength,
-                            r.UpdatedAt,
-                            r.Location
-                        })
-                        .FirstOrDefault()
-                })
-                .SingleOrDefaultAsync(token);
-            if (row?.Revision is null)
-                return Failure.NotFound;
-            if (expectedToken is { } cToken && row.PVer != cToken.Value)
-                return Failure.Conflict;
-            return new ContentBlob(row.Revision.ContentType, row.Revision.Location,
-                row.Revision.ContentLength, row.Revision.UpdatedAt);
-        }
-
         internal async Task<Either<Failure, InsertResult>> CreateContentWithRevisionAsync<TAsset, TRevision>(
             DbSet<TAsset> table, TAsset toInsert, TRevision revision, Action<TAsset, TRevision> link,
             CancellationToken token)
@@ -123,11 +88,47 @@ internal static partial class SharedContentFiles
         }
     }
 
-    internal static Task DeleteRowByIdAsync<TAsset>(AppDbContext ctx, string tableName, Guid id,
+    internal static async Task<Either<Failure, ContentBlob>> GetObjectLocationForContentAsync<TAsset, TRevision>(
+        DbSet<TAsset> table, string slug, int revision, ConcurrencyToken? expectedToken,
         CancellationToken token)
-        where TAsset : class, IIdTable
+        where TAsset : class, IHasAuthorAndSlug, IHasPermissionsVersion, IHasRevision<TRevision>
+        where TRevision : class, IStoredContentRevision
+    {
+        if (revision < 0)
+            return Failure.NotFound;
+        var row = await table.AsNoTracking()
+            .Where(a => a.Slug == slug)
+            .Select(a => new
+            {
+                a.PVer,
+                Revision = a.ContentRevisions
+                    .Where(r => revision > 0
+                        ? r.RevisionNumber == revision
+                        : r.Id == a.LatestContentRevisionId)
+                    .Select(r => new
+                    {
+                        r.ContentType,
+                        r.ContentLength,
+                        r.UpdatedAt,
+                        r.Location
+                    })
+                    .FirstOrDefault()
+            })
+            .SingleOrDefaultAsync(token);
+        if (row?.Revision is null)
+            return Failure.NotFound;
+        if (expectedToken is { } cToken && row.PVer != cToken.Value)
+            return Failure.Conflict;
+        return new ContentBlob(row.Revision.ContentType, row.Revision.Location,
+            row.Revision.ContentLength, row.Revision.UpdatedAt);
+    }
+
+    internal static Task DeleteRowByIdAsync(AppDbContext ctx, string tableName, Guid id,
+        CancellationToken token)
     {
         // tableName is an internal constant supplied by a repository wrapper, never user input.
+#pragma warning disable EF1002
         return ctx.Database.ExecuteSqlRawAsync($"DELETE FROM {tableName} WHERE id = {{0}}", [id], token);
+#pragma warning restore EF1002
     }
 }

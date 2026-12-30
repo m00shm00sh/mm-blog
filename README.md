@@ -13,7 +13,48 @@
 - Sign up: http://127.0.0.1:8888/user/signup
 - Log in: http://127.0.0.1:8888/user/login
 - Admin user list (HTML API): see [docs/user-admin.md](docs/user-admin.md)
+- Provision a user from the command line: see [Admin CLI user provisioning](#admin-cli-user-provisioning)
+  and [docs/admin-cli.md](docs/admin-cli.md)
 - API-key management (HTML API): see [docs/api-keys-html.md](docs/api-keys-html.md)
+
+## Admin CLI user provisioning:
+- `CsSsg.AdminCli` creates users through the shared user repository and Argon2id password hasher, using the same
+  `DB_URL` / `ConnectionStrings:DbUrl` configuration loading as `CsSsg.Src`. No manual SQL or password-hash
+  provisioning is needed.
+- Usage:
+  ```text
+  CsSsg.AdminCli create-user <email> [-d] [-a] [-e role1,role2]
+  ```
+- The plaintext password is read from the first line of standard input:
+  ```bash
+  printf '%s\n' "$PASSWORD" | \
+    dotnet run --project CsSsg.AdminCli -- create-user admin@example.com -a
+  ```
+- Options:
+  - `-d`, `--no-default-roles`: omit the default roles (`view:public`, `view:unlisted`, `search:public`,
+    `edit-comment:public`, `special:create-post`, `special:create-media`). Default roles are included otherwise.
+  - `-a`, `--admin`: add both administrative roles (`special:admin-content`, `special:admin-users`). Admin roles
+    are not granted unless this option is given.
+  - `-e`, `--extra-role <roles>`: add extra roles as comma-separated `namespace:tag` tokens. Repeatable.
+    Supported namespaces are `search`, `view`, `edit`, `edit-comment`, and `special`.
+- Examples:
+  ```bash
+  # Default roles plus extra editor roles.
+  printf '%s\n' "$PASSWORD" | \
+    dotnet run --project CsSsg.AdminCli -- create-user editor@example.com -e view:editors,edit:editors
+
+  # No default roles, admin roles, and one extra custom role.
+  printf '%s\n' "$PASSWORD" | \
+    dotnet run --project CsSsg.AdminCli -- create-user admin@example.com -d -a -e special:ops
+  ```
+- Role history revisions created by the CLI are attributed to the reserved actor
+  `cli-provisioning@system.invalid` (`2d29b6d9-6c38-5414-a355-e980fed7fcbe`), which is excluded from the admin
+  user listing. Password hashes use the production Argon2id hasher so provisioned users can log in normally.
+- Database configuration is read from `DB_URL` or `ConnectionStrings:DbUrl`. The
+  `dotnet run --project CsSsg.AdminCli` launch profile loads the solution-root `appsettings.Development.json`
+  automatically; when running a built binary directly, set `ASPNETCORE_ENVIRONMENT=Development` or
+  `DOTNET_ENVIRONMENT=Development` from the repository root. See [docs/admin-cli.md](docs/admin-cli.md) for the
+  detailed reference.
 
 ## Testing:
 - `dotnet test`
@@ -146,5 +187,6 @@
 
 ## Projects:
 - CsSsg.Src: app code
+- CsSsg.AdminCli: command-line user provisioning tool
 - CsSsg.Test: unit(ish) tests
 - CsSsg.ConsoleLoader: a console loader

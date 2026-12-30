@@ -62,13 +62,9 @@ flags.Gate(Features.HtmlApi, () =>
 builder.Services.AddAuthorization();
 builder.AddAppObservability();
 builder.AddAppRateLimiting();
-builder.Services.AddSingleton<IPasswordHasher, Argon2IdPasswordHasher>();
+builder.AddAppPasswordHasher();
 builder.Services.AddExceptionHandler<ExceptionHandler>();
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetFromEnvironmentOrConfig(
-        "DB_URL", "ConnectionStrings:DbUrl"),
-        PostgresSupportExtensions.OptionsBuilder)
-        .ApplyOptions());
+builder.AddAppDatabase();
 builder.Services.AddScoped<StorageConnections>(sp =>
     new StorageConnections(sp.GetRequiredService<AppDbContext>()));
 builder.Services.AddSingleton<Features>(flags);

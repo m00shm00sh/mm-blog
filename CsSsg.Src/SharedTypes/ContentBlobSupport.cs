@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using CsSsg.Src.Post;
 
 namespace CsSsg.Src.SharedTypes;
@@ -24,11 +25,12 @@ public readonly record struct ContentRevision(
 /// <summary>
 /// Shared validation and conversion support for content blobs.
 /// </summary>
+[SuppressMessage("ReSharper", "InconsistentNaming")]
 internal static class ContentBlobSupport
 {
     internal const int SLUG_MAXLEN = 245;
-    internal const int CTYPE_MAXLEN = 255;
-    internal const int LOCATION_MAXLEN = 255;
+    private const int CTYPE_MAXLEN = 255;
+    private const int LOCATION_MAXLEN = 255;
 
     extension(long length)
     {

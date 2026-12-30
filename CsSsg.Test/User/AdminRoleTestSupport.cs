@@ -1,13 +1,17 @@
+using System.Diagnostics.CodeAnalysis;
+
 using CsSsg.Src.Db;
 using CsSsg.Src.User;
 
 namespace CsSsg.Test.User;
 using Role = (RoleNamespace, string);
 
+[SuppressMessage("ReSharper", "InconsistentNaming")]
 internal static class AdminRoleTestSupport
 {
-    internal const string TAG_ADMIN_CONTENT = "admin-content";
-    internal const string TAG_ADMIN_USERS = "admin-users";
+    // Re-export the production role tags so HTML/JSON API test projects can use them via internals access.
+    internal const string TAG_ADMIN_CONTENT = RepositoryConstants.TAG_ADMIN_CONTENT;
+    internal const string TAG_ADMIN_USERS = RepositoryConstants.TAG_ADMIN_USERS;
 
     internal static async Task GrantRoleAsync(AppDbContext db, string email, Role role, CancellationToken token)
     {

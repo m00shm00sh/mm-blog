@@ -188,7 +188,7 @@ internal static partial class RepositoryExtensions
         /// <returns><see cref="Either"/> <see cref="Failure"/> or the metadata and location</returns>
         public Task<Either<Failure, ContentBlob>> GetObjectLocationForSlug(string slug, ConcurrencyToken cToken,
             CancellationToken token, int revision = 0)
-            => ctx.GetObjectLocationForContentAsync<Medium, MediaRevision>(ctx.Media, slug, revision, cToken, token);
+            => GetObjectLocationForContentAsync<Medium, MediaRevision>(ctx.Media, slug, revision, cToken, token);
 
         /// <summary>
         /// Creates a new media entry in the database. A slug conflict is resolved by a database trigger that
@@ -346,7 +346,7 @@ internal static partial class RepositoryExtensions
         {
             using var operation = RepositoryOperation.Start("repo.media.delete", "delete");
             var result = await ctx.DeleteContentWithRevisionsAsync<Medium, MediaRevision>(ctx.Media, slug, cToken,
-                id => DeleteRowByIdAsync<Medium>(ctx, "media", id, token), preflight, token);
+                id => DeleteRowByIdAsync(ctx, "media", id, token), preflight, token);
             operation.SetResult(result);
             return result;
         }

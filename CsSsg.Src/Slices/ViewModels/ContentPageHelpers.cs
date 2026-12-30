@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Antiforgery;
-using Microsoft.AspNetCore.Http.HttpResults;
 using RazorSlices;
 
-using CsSsg.Src.Post;
 using CsSsg.Src.Slices.Media;
 using CsSsg.Src.Slices.ViewModels.Media;
 using CsSsg.Src.Slices.ViewModels.Post;
@@ -13,9 +11,9 @@ internal static class ContentPageHelpers
 {
     internal static PostLayout MakeHeader(string mediaHomeLink)
         => new(
-            NewPostLink: global::CsSsg.Src.Post.RoutingExtensions.LinkForName(global::CsSsg.Src.Post.RoutingConstants.NEW_SLUG),
+            NewPostLink: CsSsg.Src.Post.RoutingExtensions.LinkForName(CsSsg.Src.Post.RoutingConstants.NEW_SLUG),
             MediaHomeLink: mediaHomeLink,
-            UserLink: global::CsSsg.Src.User.RoutingConstants.USER_PREFIX
+            UserLink: CsSsg.Src.User.RoutingConstants.USER_PREFIX
         );
 
     internal static RazorSlice<Upload> RenderUploadPage(string prefix, PostLayout header, string? nameSlug,

@@ -1,8 +1,6 @@
 using LanguageExt;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 
-using CsSsg.Src.Db;
 using CsSsg.Src.Filters;
 using CsSsg.Src.SharedTypes;
 
@@ -24,20 +22,15 @@ internal static class ContentAssetOperations
     internal static async Task<Either<Failure, PreparedUpload>> PrepareUploadAsync(Stream data, long sizeLimit,
         CancellationToken token)
     {
-        var original = data;
-        var prepared = data;
-        if (await data.BufferIfNotSeekableAsync(sizeLimit, token) is { } buffered)
-            prepared = buffered;
-        else
+        var prepared = await data.BufferIfNotSeekableAsync(sizeLimit, token);
+        if (prepared is null)
             return Failure.TooLong;
 
-        if (prepared.Length > sizeLimit)
-        {
-            if (!ReferenceEquals(prepared, original))
-                await prepared.DisposeAsync();
-            return Failure.TooLong;
-        }
-        return new PreparedUpload(prepared, prepared.Length, !ReferenceEquals(prepared, original));
+        if (prepared.Length <= sizeLimit)
+            return new PreparedUpload(prepared, prepared.Length, !ReferenceEquals(prepared, data));
+        if (!ReferenceEquals(prepared, data))
+            await prepared.DisposeAsync();
+        return Failure.TooLong;
     }
 
     internal static Task<Either<Failure, string>> SaveBlobAsync(Resolver resolver, StorageConnections conns,

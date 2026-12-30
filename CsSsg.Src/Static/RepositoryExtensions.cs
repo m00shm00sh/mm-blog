@@ -134,7 +134,7 @@ internal static class RepositoryExtensions
 
         public Task<Either<Failure, ContentBlob>> GetObjectLocationForSlugAsync(string slug,
             CancellationToken token, int revision = 0)
-            => ctx.GetObjectLocationForContentAsync<StaticAsset, StaticRevision>(ctx.StaticAssets, slug, revision,
+            => GetObjectLocationForContentAsync<StaticAsset, StaticRevision>(ctx.StaticAssets, slug, revision,
                 null, token);
 
         public async Task<Either<Failure, InsertResult>> CreateNewStaticAsync(Guid userId, string slug,
@@ -203,7 +203,7 @@ internal static class RepositoryExtensions
         {
             using var operation = RepositoryOperation.Start("repo.static.delete", "delete");
             var result = await ctx.DeleteContentWithRevisionsAsync<StaticAsset, StaticRevision>(ctx.StaticAssets, slug, cToken,
-                id => DeleteRowByIdAsync<StaticAsset>(ctx, "static_assets", id, token), preflight, token);
+                id => DeleteRowByIdAsync(ctx, "static_assets", id, token), preflight, token);
             operation.SetResult(result);
             return result;
         }

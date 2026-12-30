@@ -6,7 +6,6 @@ using CsSsg.Src.User;
 using CsSsg.Test.Fixtures;
 using CsSsg.Test.HtmlApi.Http;
 using CsSsg.Test.User;
-using static CsSsg.Test.HtmlApi.Http.RequestUtils;
 
 namespace CsSsg.Test.HtmlApi.Fixture;
 
