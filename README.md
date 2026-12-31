@@ -6,7 +6,8 @@
   hybrid post search uses the `vector` type from migration `0023_AddPostSearch.sql`)
 
 ## Usage:
-- Apply migration(s) in CsSsg.Src/Sql/Postgres/*
+- Apply database migrations: `dotnet run --project tools/CsSsg.Migrations -- migrate`
+  (see [docs/migrations.md](docs/migrations.md))
 - `./launch-dev-server.sh`
 - Browse 127.0.0.1:8888 or use the REST+JSON API
 - OpenAPI document for the JSON API (development only): http://127.0.0.1:8888/openapi/v1.json
@@ -194,5 +195,6 @@
 - tools/CsSsg.AdminCli: command-line user provisioning tool
 - tools/CsSsg.StaticLoader: command-line bulk static asset uploader
 - tools/CsSsg.ConsoleLoader: a console loader
+- tools/CsSsg.Migrations: DbUp database migration tool
 - tools/CsSsg.Tooling: shared CLI configuration and bulk HTTP client
 - CsSsg.Test: unit(ish) tests

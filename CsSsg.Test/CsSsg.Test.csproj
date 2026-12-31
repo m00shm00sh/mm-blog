@@ -50,6 +50,7 @@
       <ProjectReference Include="..\tools\CsSsg.ConsoleLoader\CsSsg.ConsoleLoader.csproj" Aliases="Loader" />
       <ProjectReference Include="..\tools\CsSsg.StaticLoader\CsSsg.StaticLoader.csproj" Aliases="StaticLoader" />
       <ProjectReference Include="..\tools\CsSsg.Tooling\CsSsg.Tooling.csproj" />
+      <ProjectReference Include="..\tools\CsSsg.Migrations\CsSsg.Migrations.csproj" Aliases="Migrations" />
     </ItemGroup>
     
     <ItemGroup>
