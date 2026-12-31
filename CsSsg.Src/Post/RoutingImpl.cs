@@ -374,7 +374,7 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
                 // logged-in state
                 var searchUid = findResult.Match(u => u, _ => Guid.Empty);
                 if (searchUid == Guid.Empty)
-                    return renderer(Enumerable.Empty<Entry>(), uid);
+                    return renderer(Enumerable.Empty<Entry>(), uid == Guid.Empty ? null : uid);
                 // different user -> public, unless an admin is impersonating that user
                 if (searchUid != uid && !auth!.HasAdminContentPermission())
                     flags |= ListingFilter.Tags;
@@ -384,7 +384,7 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
 
             var listing = await DoGetAllAvailableBlogEntriesAsync(auth, flags, limit, date,
                 repo, token, xtags);
-            return renderer(listing, uid);
+            return renderer(listing, uid == Guid.Empty ? null : uid);
         };
 
     /// <summary>
