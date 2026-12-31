@@ -14,6 +14,9 @@ The design assumes a single in-memory application instance; distributed counters
 - Interactive requests reserve `(itemBucket, subject, 1)`. Bulk requests reserve
   `(itemBucket, subject, N)` after authentication, permit checks, envelope/manifest validation, and batch-cap
   validation.
+- Static assets use dedicated item buckets `static-uploads`, `static-writes`, `view-static`,
+  `view-static-objects`, and `view-static-history`. Static uploads consume `static-uploads` per item and
+  expose the matching API-key permits.
 - Bulk blog listing and bulk search use dedicated item buckets `bulk-listing` and `bulk-search` instead of
   sharing `view-posts` with single-item routes. Both require the matching API-key permit; existing keys
   holding only `view-posts` must be re-scoped (hard cut, no fallback permit). Defaults per `60s` are:

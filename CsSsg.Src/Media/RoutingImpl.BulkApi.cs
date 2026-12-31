@@ -9,6 +9,7 @@ using ZiggyCreatures.Caching.Fusion;
 using CsSsg.Src.Auth;
 using CsSsg.Src.Bulk;
 using CsSsg.Src.Db;
+using CsSsg.Src.Storage;
 using CsSsg.Src.Filters;
 using CsSsg.Src.Post;
 using CsSsg.Src.RateLimiting;
@@ -209,7 +210,7 @@ internal partial class RoutingImpl
                 ? "application/octet-stream"
                 : file.ContentType;
             var result = await DoSubmitMediaCreationAsync(file.FileName,
-                new Object(contentType, ":inline:", -1), stream, auth, conns, token, file.Length);
+                new ContentBlob(contentType, ":inline:", -1), stream, auth, conns, token, file.Length);
             return result.Match(
                 slug => BulkResults.Success(index, item.Id, StatusCodes.Status201Created, new { slug }),
                 failure => BulkResults.FromFailure(index, item.Id, failure));
@@ -238,7 +239,7 @@ internal partial class RoutingImpl
                 ? "application/octet-stream"
                 : file.ContentType;
             var result = await DoSubmitMediaEditForNameAsync(slug, auth,
-                new Object(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken, conns,
+                new ContentBlob(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken, conns,
                 token, file.Length);
             return result.Match(
                 failure => BulkResults.FromFailure(index, item.Id, failure),
@@ -267,7 +268,7 @@ internal partial class RoutingImpl
                 var permission = authorized.Match(p => p, _ => throw new InvalidOperationException());
                 await using var stream = file.OpenReadStream();
                 var result = await DoSubmitMediaEditForNameAsync(slug, auth,
-                    new Object(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken,
+                    new ContentBlob(contentType, ":inline:", -1), stream, permission.IsPublic, permission.CToken,
                     conns, token, file.Length);
                 return result.Match(
                     failure => BulkResults.FromFailure(index, item.Id, failure),
@@ -282,7 +283,7 @@ internal partial class RoutingImpl
             if (create.Match(_ => false, f => true))
                 return BulkResults.FromFailure(index, item.Id, Failure.NotFound);
             await using var createStream = file.OpenReadStream();
-            var created = await DoSubmitMediaCreationAsync(slug, new Object(contentType, ":inline:", -1),
+            var created = await DoSubmitMediaCreationAsync(slug, new ContentBlob(contentType, ":inline:", -1),
                 createStream, auth, conns, token, file.Length);
             return created.Match(
                 inserted => BulkResults.Success(index, item.Id, StatusCodes.Status201Created,
@@ -310,7 +311,7 @@ internal partial class RoutingImpl
 
         var lease = BulkRateLimitContext.Require(http);
         var results = new List<BulkResultEntry>();
-        var parts = new List<BulkMediaPart>();
+        var parts = new List<BulkMultipartPart>();
         for (var index = 0; index < request.Items!.Count; index++)
         {
             var item = request.Items[index];
@@ -368,12 +369,12 @@ internal partial class RoutingImpl
                 last_modified = obj.LastModified,
                 revisions
             }));
-            parts.Add(new BulkMediaPart(item.Id ?? index.ToString(CultureInfo.InvariantCulture), obj.ContentType,
+            parts.Add(new BulkMultipartPart(item.Id ?? index.ToString(CultureInfo.InvariantCulture), obj.ContentType,
                 stream));
         }
 
         var envelope = BulkResults.Envelope(results);
-        return new BulkMediaFetchMultipartResult(envelope, parts);
+        return new BulkMultipartResult(envelope, parts);
     }
 
     private async Task<BulkResultEntry> _fetchMediaMetadataAsync(int index,
@@ -509,46 +510,5 @@ internal partial class RoutingImpl
                 _ => BulkResults.Success(index, item.Id),
                 failure => BulkResults.FromFailure(index, item.Id, failure));
         });
-    }
-}
-
-internal sealed record BulkMediaPart(string ContentId, string ContentType, Stream Stream);
-
-internal sealed class BulkMediaFetchMultipartResult(BulkResponse envelope, IReadOnlyList<BulkMediaPart> parts)
-    : IResult
-{
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
-    };
-
-    public async Task ExecuteAsync(HttpContext httpContext)
-    {
-        const string boundary = "bulk-result";
-        httpContext.Response.StatusCode = StatusCodes.Status200OK;
-        httpContext.Response.ContentType = $"multipart/mixed; boundary={boundary}";
-        try
-        {
-            await httpContext.Response.WriteAsync(
-                $"--{boundary}\r\nContent-Type: application/json\r\n\r\n", httpContext.RequestAborted);
-            await JsonSerializer.SerializeAsync(httpContext.Response.Body, envelope, JsonOptions,
-                httpContext.RequestAborted);
-            await httpContext.Response.WriteAsync("\r\n", httpContext.RequestAborted);
-            foreach (var part in parts)
-            {
-                await httpContext.Response.WriteAsync(
-                    $"--{boundary}\r\nContent-Type: {part.ContentType}\r\nContent-ID: <{part.ContentId}>\r\n\r\n",
-                    httpContext.RequestAborted);
-                await part.Stream.CopyToAsync(httpContext.Response.Body, httpContext.RequestAborted);
-                await httpContext.Response.WriteAsync("\r\n", httpContext.RequestAborted);
-            }
-
-            await httpContext.Response.WriteAsync($"--{boundary}--\r\n", httpContext.RequestAborted);
-        }
-        finally
-        {
-            foreach (var part in parts)
-                await part.Stream.DisposeAsync();
-        }
     }
 }

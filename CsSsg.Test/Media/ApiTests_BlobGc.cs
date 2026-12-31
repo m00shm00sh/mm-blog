@@ -6,9 +6,10 @@ using Npgsql;
 using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.Observability;
 using CsSsg.Src.SharedTypes;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 
 using CsSsg.Test.Post;
 using CsSsg.Test.SharedTypes;
@@ -73,7 +74,7 @@ public partial class ApiTests
     }
 
     private async Task<int> _sweepAsync(AppDbContext db, DateTime cutoff)
-        => await MediaBlobGarbageCollector.CleanAsync(_makeResolver(), new StorageConnections(db), cutoff, 500,
+        => await StorageBlobGarbageCollector.CleanAsync(_makeResolver(), new StorageConnections(db), cutoff, 500,
             _logger, TestContext.Current.CancellationToken);
 
     private Resolver _resolver => _makeResolver();
@@ -88,21 +89,7 @@ public partial class ApiTests
         await _registerInflightAsync(db, location, now - TimeSpan.FromHours(2), InflightBlobState.PendingWrite);
 
         var metrics = TestMetrics.Create();
-        var measurements = new List<(string Instrument, double Value)>();
-        using var meterListener = new MeterListener
-        {
-            InstrumentPublished = (instrument, listener) =>
-            {
-                if (ReferenceEquals(instrument.Meter, metrics.Meter))
-                    listener.EnableMeasurementEvents(instrument);
-            }
-        };
-        meterListener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
-        {
-            lock (measurements)
-                measurements.Add((instrument.Name, value));
-        });
-        meterListener.Start();
+        using var metricCapture = new LongMetricCapture(metrics);
 
         var activities = new List<Activity>();
         using var activityListener = new ActivityListener
@@ -122,32 +109,31 @@ public partial class ApiTests
         services.AddSingleton(_loggerFactory);
         services.AddScoped(_ => _contextFactory());
         await using var provider = services.BuildServiceProvider();
-        var options = Options.Create(new MediaBlobGcOptions
+        var options = Options.Create(new StorageBlobGcOptions
         {
             Enabled = true,
             Interval = TimeSpan.FromHours(1),
             GracePeriod = TimeSpan.FromHours(1),
             BatchSize = 500
         });
-        var collector = new MediaBlobGarbageCollector(
+        var collector = new StorageBlobGarbageCollector(
             provider.GetRequiredService<IServiceScopeFactory>(),
             _makeResolver(),
             options,
-            _loggerFactory.CreateLogger<MediaBlobGarbageCollector>(),
+            _loggerFactory.CreateLogger<StorageBlobGarbageCollector>(),
             metrics);
 
         await collector.SweepAsync(TestContext.Current.CancellationToken);
 
-        (string Instrument, double Value)[] measurementSnapshot;
-        lock (measurements)
-            measurementSnapshot = measurements.ToArray();
+        (string Instrument, double Value)[] measurementSnapshot = [.. metricCapture.Measurements];
         Activity[] activitySnapshot;
         lock (activities)
             activitySnapshot = activities.ToArray();
-        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.media.gc.sweeps" && m.Value == 1);
-        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.media.gc.deleted_blobs"
+        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.storage.gc.sweeps"
+                                                && Math.Abs(m.Value - 1) < 0.0001);
+        Assert.Contains(measurementSnapshot, m => m.Instrument == "csssg.storage.gc.deleted_blobs"
                                                 && m.Value >= 1);
-        Assert.Contains(activitySnapshot, activity => activity.DisplayName == "media.gc.sweep");
+        Assert.Contains(activitySnapshot, activity => activity.DisplayName == "storage.gc.sweep");
     }
 
     [Fact]

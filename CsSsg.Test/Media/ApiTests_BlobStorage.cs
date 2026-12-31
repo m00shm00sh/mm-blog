@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 
 using CsSsg.Src.Db;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.SharedTypes;
 
 using CsSsg.Test.Post;

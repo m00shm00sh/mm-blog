@@ -103,6 +103,27 @@ public sealed class RateLimitOptions
             GlobalPermitLimit = 3000,
             WindowSeconds = 60
         },
+        [RateLimitBuckets.ViewStatic] = new BucketLimitOptions
+        {
+            PermitLimit = 300,
+            AdminPermitLimit = 1200,
+            GlobalPermitLimit = 6000,
+            WindowSeconds = 60
+        },
+        [RateLimitBuckets.ViewStaticHistory] = new BucketLimitOptions
+        {
+            PermitLimit = 120,
+            AdminPermitLimit = 600,
+            GlobalPermitLimit = 3000,
+            WindowSeconds = 60
+        },
+        [RateLimitBuckets.ViewStaticObjects] = new BucketLimitOptions
+        {
+            PermitLimit = 120,
+            AdminPermitLimit = 600,
+            GlobalPermitLimit = 3000,
+            WindowSeconds = 60
+        },
         [RateLimitBuckets.ViewPosts] = new()
         {
             PermitLimit = 300,
@@ -174,6 +195,20 @@ public sealed class RateLimitOptions
             WindowSeconds = 60
         },
         [RateLimitBuckets.MediaUploads] = new()
+        {
+            PermitLimit = 10,
+            AdminPermitLimit = 50,
+            GlobalPermitLimit = 300,
+            WindowSeconds = 60
+        },
+        [RateLimitBuckets.StaticWrites] = new BucketLimitOptions
+        {
+            PermitLimit = 20,
+            AdminPermitLimit = 100,
+            GlobalPermitLimit = 600,
+            WindowSeconds = 60
+        },
+        [RateLimitBuckets.StaticUploads] = new BucketLimitOptions
         {
             PermitLimit = 10,
             AdminPermitLimit = 50,

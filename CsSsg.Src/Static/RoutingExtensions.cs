@@ -1,36 +1,23 @@
-using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+using ZiggyCreatures.Caching.Fusion;
+
+using CsSsg.Src.Observability;
+using CsSsg.Src.Program;
+using CsSsg.Src.Storage;
 
 namespace CsSsg.Src.Static;
 
 internal static class RoutingExtensions
 {
-    extension(IWebHostEnvironment env)
-    {
-        internal string ResolveSolutionContentRootPath()
-        {
-            // we need to cook root path a bit when invoked from integration tests; 
-            // this should detect if running under test and adjust accordingly
-            var applicationName = typeof(RoutingExtensions).Assembly.GetName().Name
-                                  ?? throw new InvalidOperationException("unexpected: null assembly name");
-            var contentRootPath = env.ContentRootPath;
-            if (contentRootPath.EndsWith(applicationName))
-                contentRootPath = Path.Combine(contentRootPath, "..");
-            return contentRootPath;
-        }
-    }
-    
     extension(WebApplication app)
     {
-       
-        public void AddStaticRoutes(string prefix)
+        public void AddStaticAssetRoutes(Features flags, ILoggerFactory loggerFactory, Resolver resolver,
+            IFusionCache cache, AppMetrics metrics, IOptions<S3StorageOptions>? s3Options, string apiPrefix)
         {
-            var contentRootPath = Path.Combine(app.Environment.ResolveSolutionContentRootPath(), "public");
-            app.Logger.LogInformation($"loading static from {contentRootPath}");
-            app.UseStaticFiles(new StaticFileOptions
-            {
-                FileProvider = new PhysicalFileProvider(contentRootPath),
-                RequestPath = $"/{prefix}"
-            });
+            var impl = new RoutingImpl(loggerFactory, resolver, cache, metrics, s3Options);
+            impl.AddPublicRoutes(app);
+            flags.Gate(Features.HtmlApi, () => impl.AddHtmlRoutes(app));
+            flags.Gate(Features.JsonApi, () => impl.AddJsonRoutes(app, apiPrefix));
         }
     }
 }

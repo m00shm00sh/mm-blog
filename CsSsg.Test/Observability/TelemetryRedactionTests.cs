@@ -123,7 +123,7 @@ public class TelemetryRedactionTests
         {
             operation.SetResult("success");
         }
-        using (var operation = MediaUploadOperation.Start(metrics, "create", 100))
+        using (var operation = ContentUploadOperation.Start(metrics, UploadMetricKind.Media, "create", 100))
         {
             operation.SetResult("success");
         }

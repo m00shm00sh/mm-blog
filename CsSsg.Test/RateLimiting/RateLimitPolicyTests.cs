@@ -40,6 +40,11 @@ public class RateLimitPolicyTests
     [Theory]
     [InlineData(RateLimitBuckets.BulkListing, 120, 600, 3000, 60)]
     [InlineData(RateLimitBuckets.BulkSearch, 60, 300, 1500, 60)]
+    [InlineData(RateLimitBuckets.ViewStatic, 300, 1200, 6000, 60)]
+    [InlineData(RateLimitBuckets.ViewStaticHistory, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.ViewStaticObjects, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.StaticWrites, 20, 100, 600, 60)]
+    [InlineData(RateLimitBuckets.StaticUploads, 10, 50, 300, 60)]
     public void Load_DefinesDedicatedBulkReadBucketDefaults(string bucket, int permitLimit,
         int adminPermitLimit, int globalPermitLimit, int windowSeconds)
     {
@@ -63,6 +68,11 @@ public class RateLimitPolicyTests
         Assert.False(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.BulkOperations));
         Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.BulkListing));
         Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.BulkSearch));
+        Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.StaticUploads));
+        Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.StaticWrites));
+        Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.ViewStatic));
+        Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.ViewStaticObjects));
+        Assert.True(ApiKeyPermitCatalog.IsAllowed(RateLimitBuckets.ViewStaticHistory));
 
         var configured = RateLimitOptions.Load(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -83,6 +93,11 @@ public class RateLimitPolicyTests
     [InlineData(RateLimitBuckets.PostMetadataWrites, "AdminContent")]
     [InlineData(RateLimitBuckets.BulkListing, "AdminContent")]
     [InlineData(RateLimitBuckets.BulkSearch, "AdminContent")]
+    [InlineData(RateLimitBuckets.StaticUploads, "AdminContent")]
+    [InlineData(RateLimitBuckets.StaticWrites, "AdminContent")]
+    [InlineData(RateLimitBuckets.ViewStatic, "AdminContent")]
+    [InlineData(RateLimitBuckets.ViewStaticObjects, "AdminContent")]
+    [InlineData(RateLimitBuckets.ViewStaticHistory, "AdminContent")]
     public void AdminRoleFor_UsesExpectedAdministrativeTier(string bucket, string expected)
         => Assert.Equal(expected, RateLimitBuckets.AdminRoleFor(bucket).ToString());
 

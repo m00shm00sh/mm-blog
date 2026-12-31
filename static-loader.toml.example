@@ -1,0 +1,9 @@
+server = "http://localhost:8888"
+# Optional; defaults to 50.
+# batch_size = 50
+
+[Login]
+apikey = ""
+
+[Logging]
+default = "Information"

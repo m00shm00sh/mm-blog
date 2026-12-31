@@ -1,0 +1,43 @@
+@inherits RazorSlice<StaticListing>
+@implements IUsesLayout<_PostLayout, PostLayout>
+
+<article>
+    <h2>Static assets</h2>
+    <div>
+        <a href="@(Model.ToNewPage)">Upload new</a>
+    </div>
+    <ul id="listing">
+        @foreach (var entry in Model.Entries)
+        {
+            <li>
+                <section>
+                    <a href="@(entry.Link)">
+                        <h3>@(entry.Name)</h3>
+                    </a>
+                    <div>
+                        Revision count: @entry.RevisionCount
+                    </div>
+                    <div>
+                        Content-type: @entry.ContentType
+                    </div>
+                    <div>
+                        Size: @entry.Size
+                    </div>
+                    <div>
+                        Last modified: @(entry.LastModified.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))
+                    </div>
+                    <div>
+                        <form action="@entry.ToManagePage" method="get">
+                            <input type='submit' value="Manage static asset" />
+                        </form>
+                    </div>
+                </section>
+            </li>
+        }
+    </ul>
+</article>
+
+@functions
+{
+    public PostLayout LayoutModel => Model.Header with { Title = "Static assets" };
+}

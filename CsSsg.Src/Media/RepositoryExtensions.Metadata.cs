@@ -14,6 +14,7 @@ using static CsSsg.Src.Media.RepositorySupport;
 using static CsSsg.Src.Post.IManageCommand;
 using static CsSsg.Src.Post.RepositorySupport;
 using static CsSsg.Src.Post.SharedContent;
+using static CsSsg.Src.Post.SharedContentFiles;
 using IRevisionWithAuthor = CsSsg.Src.Post.IRevisionWithAuthor;
 using CsSsg.Src.SharedTypes;
 
@@ -58,7 +59,7 @@ internal static partial class RepositoryExtensions
                     ContentRevisions = expandRevisions
                         ? m.ContentRevisions
                             .OrderByDescending(r => r.RevisionNumber)
-                            .Select(r => new Revision
+                            .Select(r => new ContentRevision
                             {
                                 Number = r.RevisionNumber,
                                 ContentType = r.ContentType,
@@ -185,52 +186,9 @@ internal static partial class RepositoryExtensions
         /// <param name="token">async cancellation token</param>
         /// <param name="revision">optional revision number</param>
         /// <returns><see cref="Either"/> <see cref="Failure"/> or the metadata and location</returns>
-        public async Task<Either<Failure, Object>> GetObjectLocationForSlug(string slug, ConcurrencyToken cToken,
+        public Task<Either<Failure, ContentBlob>> GetObjectLocationForSlug(string slug, ConcurrencyToken cToken,
             CancellationToken token, int revision = 0)
-        {
-            if (revision < 0)
-                return Failure.NotFound;
-            var query = ctx.Media.AsNoTracking()
-                .Where(m => m.Slug == slug)
-                .Include(p => p.ContentRevisions);
-
-            var row = await query.Select(m => new
-                {
-                    Revision = m.ContentRevisions
-                        .Where(r =>
-                            revision > 0
-                                ? r.RevisionNumber == revision
-                                : r.Id == m.LatestContentRevisionId
-                        )
-                        .Select(r => new
-                        {
-                            r.Id,
-                            r.ContentType,
-                            r.ContentLength,
-                            r.UpdatedAt,
-                            r.Location
-                        }).FirstOrDefault(),
-                    m.AuthorId,
-                    ConcurrencyToken = new ConcurrencyToken(m.PVer)
-                })
-                .SingleOrDefaultAsync(token);
-            if (row is null)
-                return Failure.NotFound;
-            if (row.ConcurrencyToken != cToken)
-                return Failure.Conflict;
-
-            if (row.Revision == null)
-            {
-                if (revision > 0)
-                    return Failure.NotFound;
-                throw new InvalidOperationException($"for slug {slug} we have a null LatestRevision");
-            }
-
-            var contentType = row.Revision.ContentType;
-            var length = row.Revision.ContentLength;
-            var location = row.Revision.Location;
-            return new Object(contentType, location, length, row.Revision.UpdatedAt);
-        }
+            => GetObjectLocationForContentAsync<Medium, MediaRevision>(ctx.Media, slug, revision, cToken, token);
 
         /// <summary>
         /// Creates a new media entry in the database. A slug conflict is resolved by a database trigger that
@@ -247,7 +205,7 @@ internal static partial class RepositoryExtensions
         /// <exception cref="InvalidOperationException">
         /// if an internal error occurs during duplicate handling
         /// </exception>
-        public async Task<Either<Failure, InsertResult>> CreateNewMediaAsync(Guid userId, string slug, Object entry,
+        public async Task<Either<Failure, InsertResult>> CreateNewMediaAsync(Guid userId, string slug, ContentBlob entry,
             CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.media.create", "insert");
@@ -278,42 +236,16 @@ internal static partial class RepositoryExtensions
             revision.Id = Guid.CreateVersion7();
             toInsert.NumberOfRevisions = 1;
 
-            var didResolveDuplicate = false;
-
-            var insertResult = await ctx.ExecuteFailableTransactionAsync(async _ =>
-            {
-                // a retry must start from a clean tracker so the media and revision are inserted exactly once
-                ctx.ChangeTracker.Clear();
-                toInsert.ContentRevisions.Clear();
-                toInsert.ContentRevisions.Add(revision);
-
-                didResolveDuplicate = await DoCreateSlugInsideTransactionAsync(toInsert,
-                    ctx.TryToInsertMediaRowAsync, token);
-
-                // the revision insert trigger points the medium at this revision and updates num_revs
-                ctx.ChangeTracker.Clear();
-
-                // the metadata commit and journal completion are one transaction, so a crash cannot leave a
-                // committed save looking like an abandoned write
-                await ctx.RemoveInflightBlobsAsync([revision.Location], token);
-            },
-            async ct => await ctx.Media.AsNoTracking()
-                .AnyAsync(m => m.Id == toInsert.Id, ct),
-            token);
-            var result = insertResult.ToEither(new InsertResult(toInsert.Slug, didResolveDuplicate)).Swap();
+            var result = await ctx.CreateContentWithRevisionAsync(ctx.Media, toInsert, revision,
+                (asset, rev) =>
+                {
+                    asset.ContentRevisions.Clear();
+                    asset.ContentRevisions.Add(rev);
+                }, token);
             operation.SetResult(result);
             return result;
         }
 
-
-        /// <summary>
-        /// Tries to insert a Medium (with cancellation).
-        /// </summary>
-        /// <param name="row">the medium to insert</param>
-        /// <param name="token">async cancellation token</param>
-        /// <returns>a <see cref="Failure"/>, if any occurred; otherwise <c>None</c> with the slug resolved</returns>
-        private Task<Option<Failure>> TryToInsertMediaRowAsync(Medium row, CancellationToken token)
-            => SharedContent.TryInsertWithSlugReadbackAsync(ctx, ctx.Media, row, token);
 
         /// <summary>
         ///     Updates object for medium.
@@ -327,7 +259,7 @@ internal static partial class RepositoryExtensions
         /// <returns>
         ///     the <see cref="Failure"/>, if one occurred
         /// </returns>
-        public Task<Option<Failure>> UpdateMediaObjectAsync(Guid userId, string slug, Object contents,
+        public Task<Option<Failure>> UpdateMediaObjectAsync(Guid userId, string slug, ContentBlob contents,
             ConcurrencyToken cToken, CancellationToken token)
         {
             var objectValidity = contents.CheckValidity();
@@ -341,29 +273,8 @@ internal static partial class RepositoryExtensions
 
             // pre-assign the id so the verify predicate can detect an ambiguous commit
             revision.Id = Guid.CreateVersion7();
-            Guid mediaId = default;
-
-            return ctx.ExecuteFailableTransactionAsync(async _ =>
-            {
-                // a retry must start from a clean tracker so the revision is inserted exactly once
-                ctx.ChangeTracker.Clear();
-                var row = await SharedContent.RequireForUpdateAsync(ctx, ctx.Media, slug, cToken, token);
-
-                mediaId = row.Id;
-                revision.MediaId = row.Id;
-                // explicitly Add so EF treats the pre-assigned key as a new row rather than an update
-                ctx.MediaRevisions.Add(revision);
-                await ctx.SaveChangesAsync(token);
-
-                // the revision insert trigger updates the medium's latest-revision pointer and num_revs
-                ctx.ChangeTracker.Clear();
-
-                // clear the in-flight marker in the same transaction as the revision it confirms
-                await ctx.RemoveInflightBlobsAsync([revision.Location], token);
-            },
-            async ct => mediaId != default && await ctx.Media.AsNoTracking()
-                .AnyAsync(m => m.Id == mediaId && m.LatestContentRevisionId == revision.Id, ct),
-            token);
+            return ctx.UpdateContentRevisionAsync(ctx.Media, ctx.MediaRevisions, slug, revision, cToken,
+                (rev, ownerId) => rev.MediaId = ownerId, token);
         }
 
         /// <summary>
@@ -434,42 +345,8 @@ internal static partial class RepositoryExtensions
             ConcurrencyToken cToken, Func<IEnumerable<string>, Option<Failure>> preflight, CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.media.delete", "delete");
-            IEnumerable<string> locations = null!;
-            var failure = await ctx.ExecuteFailableTransactionAsync(async _ =>
-            {
-                // fetch the row and optimistic concurrency tokens only; we will use raw sql for the delete because
-                // EF's change tracker doesn't like the weak circular reference and this will avoid an unnecessary
-                // UPDATE whose only role is to set a FK ID to NULL to kill a dependency
-                var row = await ctx.Media
-                    .AsNoTracking()
-                    .Where(p => p.Slug == slug)
-                    .ForUpdate()
-                    .Include(p => p.ContentRevisions)
-                    .Select(p => new
-                    {
-                        p.Id,
-                        p.PVer,
-                        Locations = p.ContentRevisions.Select(r => r.Location).ToList()
-                    })
-                    .SingleOrDefaultAsync(token);
-
-                if (row is null)
-                    throw new FailureException(Failure.NotFound);
-                if (row.PVer != cToken.Value)
-                    throw new FailureException(Failure.Conflict);
-
-                locations = row.Locations;
-                preflight(locations).IfSome(f => throw new FailureException(f));
-
-                await ctx.Database.ExecuteSqlAsync($"DELETE FROM media WHERE id={row.Id}", token);
-
-                // record the blobs that still need deleting in the same transaction that removed their
-                // references; a crash between here and the handler delete leaves rows the collector retries
-                await ctx.RegisterInflightDeletesAsync(locations, token);
-            }, token);
-            if (failure.IsNone && locations is null)
-                throw new InvalidOperationException("no failure was detected but no locations were found");
-            var result = failure.ToEither(locations).Swap();
+            var result = await ctx.DeleteContentWithRevisionsAsync<Medium, MediaRevision>(ctx.Media, slug, cToken,
+                id => DeleteRowByIdAsync(ctx, "media", id, token), preflight, token);
             operation.SetResult(result);
             return result;
         }

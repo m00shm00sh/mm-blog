@@ -9,9 +9,10 @@ using Microsoft.Extensions.Options;
 using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.Observability;
 using CsSsg.Src.SharedTypes;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 
 using CsSsg.Test.Fixtures;
 using CsSsg.Test.Post;

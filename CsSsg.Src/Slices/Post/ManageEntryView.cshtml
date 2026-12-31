@@ -30,7 +30,7 @@
                                 @await RenderPartialAsync(_RevisionEntry.Create(new PostRevisionViewEntry(
                                     r.ContentLength, r.Title, $"{Model.LinkPath}?revision={r.Number}")))
                                 break;
-                            case CsSsg.Src.Media.Revision r:
+                            case CsSsg.Src.SharedTypes.ContentRevision r:
                                 @await RenderPartialAsync(_RevisionEntry.Create(new MediaRevisionViewEntry(
                                     r.Size, r.ContentType, $"{Model.LinkPath}?revision={r.Number}")))
                                 break;

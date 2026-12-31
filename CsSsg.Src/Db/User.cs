@@ -1,5 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+
 ﻿namespace CsSsg.Src.Db;
 
+[SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Global")]
 public class User : IHasTag<UserRole>
 {
     public Guid Id { get; set; }
@@ -21,6 +24,12 @@ public class User : IHasTag<UserRole>
     public virtual ICollection<Medium> MediumAuthors { get; set; } = new List<Medium>();
 
     public virtual ICollection<Medium> MediumLatestRevisionAuthors { get; set; } = new List<Medium>();
+
+    public virtual ICollection<StaticAsset> StaticAssets { get; set; } = new List<StaticAsset>();
+
+    public virtual ICollection<StaticAsset> StaticLatestRevisionAuthors { get; set; } = new List<StaticAsset>();
+
+    public virtual ICollection<StaticRevision> StaticRevisions { get; set; } = new List<StaticRevision>();
 
     public virtual ICollection<Post> PostAuthors { get; set; } = new List<Post>();
 

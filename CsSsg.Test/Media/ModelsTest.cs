@@ -1,5 +1,5 @@
 using CsSsg.Src.Media;
-using MObject = CsSsg.Src.Media.Object;
+using MObject = CsSsg.Src.SharedTypes.ContentBlob;
 
 namespace CsSsg.Test.Media;
 

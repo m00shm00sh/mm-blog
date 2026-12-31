@@ -2,6 +2,7 @@ using LanguageExt;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using CsSsg.Src.SharedTypes;
 
 namespace CsSsg.Test.Media;

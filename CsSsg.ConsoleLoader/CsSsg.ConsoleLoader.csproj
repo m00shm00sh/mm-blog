@@ -47,4 +47,8 @@
       <ProjectReference Include="..\CsSsg.Src\CsSsg.Src.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <InternalsVisibleTo Include="CsSsg.Test" />
+    </ItemGroup>
+
 </Project>

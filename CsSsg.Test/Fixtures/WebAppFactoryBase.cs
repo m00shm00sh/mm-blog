@@ -40,7 +40,10 @@ internal abstract class WebAppFactoryBase(
                 // Existing integration tests exercise many requests through one test host; dedicated rate-limit
                 // tests enable the middleware explicitly.
                 ["RateLimiting:Enabled"] = "false",
-                ["S3:Bucket"] = GarageFixture.Bucket,
+                ["S3:DefaultInstance"] = "default",
+                ["S3:Instances:default:Bucket"] = GarageFixture.Bucket,
+                ["S3:Instances:static:Bucket"] = GarageFixture.Bucket,
+                ["S3:Instances:static:Prefix"] = "static",
                 ["S3:ServiceUrl"] = garageFixture.ServiceUrl,
                 ["S3:AccessKey"] = garageFixture.AccessKey,
                 ["S3:SecretKey"] = garageFixture.SecretKey,

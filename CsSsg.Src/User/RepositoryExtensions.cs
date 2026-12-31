@@ -26,23 +26,29 @@ internal static class RepositoryExtensions
         /// <param name="request">user details</param>
         /// <param name="passwordSvc">password hashing service</param>
         /// <param name="token">async cancellation token</param>
+        /// <param name="includeDefaultRoles">whether to seed the default user roles</param>
+        /// <param name="roleActorId">optional actor recorded as the author of the initial role revision</param>
         /// <returns>
         ///     the result of inserting, <see cref="Either"/> <see cref="Failure"/> or created <see cref="Guid"/>
         /// </returns>
         public async Task<Either<Failure, UserClaims>> CreateUserAsync(Request request,
-            IPasswordHasher passwordSvc, CancellationToken token)
+            IPasswordHasher passwordSvc, CancellationToken token, bool includeDefaultRoles = true,
+            Guid? roleActorId = null)
         {
             var row = await request.ToDbRow(passwordSvc);
             var validity = row.CheckValidity();
             if (validity is not null)
                 return validity.Value;
 
-            foreach (var (ns, tag) in DefaultRoles)
-                row.Tags.Add(new UserRole
-                {
-                    Namespace = ns,
-                    Tag = tag
-                });
+            if (includeDefaultRoles)
+            {
+                foreach (var (ns, tag) in DefaultRoles)
+                    row.Tags.Add(new UserRole
+                    {
+                        Namespace = ns,
+                        Tag = tag
+                    });
+            }
             row.PVer = 1;
             var result = await ctx.ExecuteFailableTransactionAsync(async ct =>
             {
@@ -55,7 +61,7 @@ internal static class RepositoryExtensions
                     throw new FailureException(failure);
 
                 await ctx.Database.ExecuteSqlAsync(
-                    $"SELECT csssg_seed_user_role_history({row.Id}, NULL)", ct);
+                    $"SELECT csssg_seed_user_role_history({row.Id}, {roleActorId})", ct);
             }, token);
             var claims = new UserClaims(row.Id, row.Tags.Select(r => (r.Namespace, r.Tag)).ToList(), row.PVer);
             return result.ToEither(claims).Swap();
@@ -164,7 +170,8 @@ internal static class RepositoryExtensions
             IReadOnlyCollection<Role> requiredRoles, string? afterEmail, int limit, CancellationToken token)
         {
             using var operation = RepositoryOperation.Start("repo.user.admin_list", "select");
-            var query = ctx.Users.AsNoTracking();
+            var query = ctx.Users.AsNoTracking()
+                .Where(u => u.Id != AdminProvisioning.ProvisioningActorId);
             foreach (var (ns, tag) in requiredRoles)
             {
                 var roleNamespace = ns;

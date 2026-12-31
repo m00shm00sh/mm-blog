@@ -9,6 +9,7 @@ using ZiggyCreatures.Caching.Fusion;
 
 using CsSsg.Src.Auth;
 using CsSsg.Src.Db;
+using CsSsg.Src.Storage;
 using CsSsg.Src.Exceptions;
 using CsSsg.Src.Filters;
 using CsSsg.Src.Post;
@@ -17,6 +18,7 @@ using static CsSsg.Src.Post.RepositorySupport;
 using CsSsg.Src.SharedTypes;
 using CsSsg.Src.Slices.Media;
 using CsSsg.Src.Slices.ViewModels.Media;
+using CsSsg.Src.Slices.ViewModels;
 using CsSsg.Src.Slices.ViewModels.Post;
 
 namespace CsSsg.Src.Media;
@@ -126,16 +128,7 @@ internal partial class RoutingImpl
 
     // When nameSlug is null, then we are rendering the edit for the create page.
     private static Results<NotFound, RazorSlice<Upload>> RenderUploadPage(string? nameSlug, AntiforgeryTokenSet aft)
-    {
-        var isCreatePage = nameSlug is null;
-
-        var toSubmitPage = LinkForName("");
-        if (!isCreatePage)
-            toSubmitPage = LinkForName(nameSlug);
-
-        return TypedResults.RazorSlice<UploaderView, Upload>(
-            new Upload(_makeHeader(), aft, toSubmitPage, nameSlug));
-    }
+        => ContentPageHelpers.RenderUploadPage(MEDIA_PREFIX, _makeHeader(), nameSlug, aft);
 
     private async Task<IResult> SubmitMediaUpdateFormForNameAsync(
         string name, IFormFile upload, HttpContext ctx, ClaimsPrincipal auth, StorageConnections conns,
@@ -257,19 +250,15 @@ internal partial class RoutingImpl
     }
 
     private static PostLayout _makeHeader()
-        => new PostLayout(
-            NewPostLink: Post.RoutingExtensions.LinkForName(Post.RoutingConstants.NEW_SLUG),
-            MediaHomeLink: MEDIA_PREFIX + LIST_SUFFIX,
-            UserLink: User.RoutingConstants.USER_PREFIX
-        );
+        => ContentPageHelpers.MakeHeader(MEDIA_PREFIX + LIST_SUFFIX);
 }
 
 file static class RoutingExtensionsHtmlHelpers
 {
     extension(IFormFile file)
     {
-        internal (Object, Stream) ToObject()
-            => (new Object(file.ContentType, ":inline:", -1), file.OpenReadStream());
+        internal (ContentBlob, Stream) ToObject()
+            => (new ContentBlob(file.ContentType, ":inline:", -1), file.OpenReadStream());
     }
 
 }

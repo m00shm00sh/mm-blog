@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 
 namespace CsSsg.Src.Db;
 

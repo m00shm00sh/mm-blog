@@ -13,7 +13,49 @@
 - Sign up: http://127.0.0.1:8888/user/signup
 - Log in: http://127.0.0.1:8888/user/login
 - Admin user list (HTML API): see [docs/user-admin.md](docs/user-admin.md)
+- Provision a user from the command line: see [Admin CLI user provisioning](#admin-cli-user-provisioning)
+  and [docs/admin-cli.md](docs/admin-cli.md)
+- Bulk-upload static files from the command line: see [docs/static-loader.md](docs/static-loader.md)
 - API-key management (HTML API): see [docs/api-keys-html.md](docs/api-keys-html.md)
+
+## Admin CLI user provisioning:
+- `CsSsg.AdminCli` creates users through the shared user repository and Argon2id password hasher, using the same
+  `DB_URL` / `ConnectionStrings:DbUrl` configuration loading as `CsSsg.Src`. No manual SQL or password-hash
+  provisioning is needed.
+- Usage:
+  ```text
+  CsSsg.AdminCli create-user <email> [-d] [-a] [-e role1,role2]
+  ```
+- The plaintext password is read from the first line of standard input:
+  ```bash
+  printf '%s\n' "$PASSWORD" | \
+    dotnet run --project CsSsg.AdminCli -- create-user admin@example.com -a
+  ```
+- Options:
+  - `-d`, `--no-default-roles`: omit the default roles (`view:public`, `view:unlisted`, `search:public`,
+    `edit-comment:public`, `special:create-post`, `special:create-media`). Default roles are included otherwise.
+  - `-a`, `--admin`: add both administrative roles (`special:admin-content`, `special:admin-users`). Admin roles
+    are not granted unless this option is given.
+  - `-e`, `--extra-role <roles>`: add extra roles as comma-separated `namespace:tag` tokens. Repeatable.
+    Supported namespaces are `search`, `view`, `edit`, `edit-comment`, and `special`.
+- Examples:
+  ```bash
+  # Default roles plus extra editor roles.
+  printf '%s\n' "$PASSWORD" | \
+    dotnet run --project CsSsg.AdminCli -- create-user editor@example.com -e view:editors,edit:editors
+
+  # No default roles, admin roles, and one extra custom role.
+  printf '%s\n' "$PASSWORD" | \
+    dotnet run --project CsSsg.AdminCli -- create-user admin@example.com -d -a -e special:ops
+  ```
+- Role history revisions created by the CLI are attributed to the reserved actor
+  `cli-provisioning@system.invalid` (`2d29b6d9-6c38-5414-a355-e980fed7fcbe`), which is excluded from the admin
+  user listing. Password hashes use the production Argon2id hasher so provisioned users can log in normally.
+- Database configuration is read from `DB_URL` or `ConnectionStrings:DbUrl`. The
+  `dotnet run --project CsSsg.AdminCli` launch profile loads the solution-root `appsettings.Development.json`
+  automatically; when running a built binary directly, set `ASPNETCORE_ENVIRONMENT=Development` or
+  `DOTNET_ENVIRONMENT=Development` from the repository root. See [docs/admin-cli.md](docs/admin-cli.md) for the
+  detailed reference.
 
 ## Testing:
 - `dotnet test`
@@ -115,13 +157,19 @@
   rules, retention/access guidance, and the operational runbook.
 
 ## Media storage:
-- Media blobs use an S3-compatible object store under the `s3mediastorage` feature flag; the legacy PostgreSQL
-  `media_blobs` backend (`dbmediastorage`) is deprecated and a background worker migrates existing blobs to S3.
+- Media and static asset blobs use an S3-compatible object store under the `s3storage` feature flag
+  (the deprecated `s3mediastorage` flag is aliased with a warning); static assets use the `static`
+  S3 instance/prefix and replace `UseStaticFiles` at `/static/{slug}`. The legacy PostgreSQL
+  `media_blobs` backend (`dbmediastorage`) is deprecated and a background worker migrates existing
+  blobs to S3.
 - S3 instance labels are persisted in the `s3_labels` table mapping each label to `(region, bucket)` for AWS S3
   or `(service_url, bucket)` for Garage/testing mocks and custom S3-compatible endpoints; credentials stay in
   configuration/secrets keyed by label and path-style addressing is derived from whether `service_url` is set.
 - Configure `S3` options for AWS S3 or any compatible endpoint, see
-  [CsSsg.Src/Media/README.md](CsSsg.Src/Media/README.md) for configuration, migration, and local development.
+  [CsSsg.Src/Storage/README.md](CsSsg.Src/Storage/README.md) for configuration, migration, and local development.
+- Static assets expose JSON/bulk management APIs and API-key permits; see
+  [CsSsg.Src/Static/README.md](CsSsg.Src/Static/README.md) for routes, permits, upsert/rename semantics, and
+  concurrency behavior.
 
 ## Search:
 - Post search uses EF Core queries over `post_search_documents`: weighted English full-text `tsvector` search
@@ -143,5 +191,7 @@
 
 ## Projects:
 - CsSsg.Src: app code
+- CsSsg.AdminCli: command-line user provisioning tool
+- CsSsg.StaticLoader: command-line bulk static asset uploader
 - CsSsg.Test: unit(ish) tests
 - CsSsg.ConsoleLoader: a console loader

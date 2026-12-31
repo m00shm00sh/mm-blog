@@ -53,9 +53,11 @@ collector. Logs are not exported over OTLP; existing logs are correlated with tr
 | `csssg.rate_limit.rejections` | counter | `bucket` |
 | `csssg.media.uploads` | counter | `operation`, `result` |
 | `csssg.media.upload.bytes` | histogram (By) | `operation`, `result` |
-| `csssg.media.gc.sweeps` | counter | none |
-| `csssg.media.gc.deleted_blobs` | counter | none |
-| `csssg.media.gc.failures` | counter | none |
+| `csssg.static.uploads` | counter | `operation`, `result` |
+| `csssg.static.upload.bytes` | histogram (By) | `operation`, `result` |
+| `csssg.storage.gc.sweeps` | counter | none |
+| `csssg.storage.gc.deleted_blobs` | counter | none |
+| `csssg.storage.gc.failures` | counter | none |
 | `csssg.media.migration.sweeps` | counter | none |
 | `csssg.media.migration.migrated_blobs` | counter | none |
 | `csssg.media.migration.failed_blobs` | counter | none |
@@ -71,12 +73,14 @@ Cardinality budgets:
 | `csssg.rate_limit.rejections` | 24 |
 | `csssg.media.uploads` | 16 |
 | `csssg.media.upload.bytes` | 16 |
-| `csssg.media.gc.*` | 1 each |
+| `csssg.static.uploads` | 16 |
+| `csssg.static.upload.bytes` | 16 |
+| `csssg.storage.gc.*` | 1 each |
 | `csssg.media.migration.*` | 1 each |
 
 Allowed tag values:
 
-- `content.type`: `post`, `media`, `comment`
+- `content.type`: `post`, `media`, `static`, `comment`
 - `operation`: content operation name (`read`, `list`, `create`, `update`, `delete`, `rename`, `tags`,
   `author`, `history`, `redact`) or media upload operation (`create`, `edit`)
 - `result`: `success`, `not_found`, `forbidden`, `conflict`, `bad_request`, `error`, `failure`,

@@ -16,6 +16,11 @@ internal sealed record BulkItemOutcome(int Index, int Status, BulkError? Error, 
     public bool Success => Status is >= 200 and < 300;
 
     public string? ErrorMessage => Error is null ? null : $"{Status}: {Error.Message}";
+
+    public string? Slug => Data is { ValueKind: JsonValueKind.Object } element
+                           && element.TryGetProperty("slug", out var slug)
+        ? slug.GetString()
+        : null;
 }
 
 internal partial class Client
@@ -31,16 +36,21 @@ internal partial class Client
     private readonly HttpClient _client;
 
     public Client(ILoggerFactory loggerFactory, string apiKey, string baseAddress)
-    {
-        _logger = loggerFactory.CreateLogger<Client>();
-        _client = new HttpClient
+        : this(loggerFactory, new HttpClient
         {
             BaseAddress = new Uri(baseAddress)
         }.Also(client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd("csssg-consoleloader/0");
             client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
-        });
+        }))
+    {
+    }
+
+    internal Client(ILoggerFactory loggerFactory, HttpClient client)
+    {
+        _logger = loggerFactory.CreateLogger<Client>();
+        _client = client;
     }
 
     public Task<IReadOnlyList<BulkItemOutcome>> PostBulkJsonAsync<TInput>(string url,

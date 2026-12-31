@@ -10,6 +10,9 @@ internal static class RateLimitBuckets
     internal const string ViewMedia = "view-media";
     internal const string ViewMediaHistory = "view-media-history";
     internal const string ViewMediaObjects = "view-media-objects";
+    internal const string ViewStatic = "view-static";
+    internal const string ViewStaticHistory = "view-static-history";
+    internal const string ViewStaticObjects = "view-static-objects";
     internal const string ViewPosts = "view-posts";
     internal const string BulkListing = "bulk-listing";
     internal const string BulkSearch = "bulk-search";
@@ -21,6 +24,8 @@ internal static class RateLimitBuckets
     internal const string PostMetadataWrites = "post-metadata-writes";
     internal const string MediaWrites = "media-writes";
     internal const string MediaUploads = "media-uploads";
+    internal const string StaticWrites = "static-writes";
+    internal const string StaticUploads = "static-uploads";
     internal const string CommentWrites = "comment-writes";
     internal const string UserSelfWrites = "user-self-writes";
     internal const string ApiKeyManagement = "api-key-management";
@@ -40,6 +45,9 @@ internal static class RateLimitBuckets
         ViewMedia,
         ViewMediaHistory,
         ViewMediaObjects,
+        ViewStatic,
+        ViewStaticHistory,
+        ViewStaticObjects,
         ViewPosts,
         BulkListing,
         BulkSearch,
@@ -51,6 +59,8 @@ internal static class RateLimitBuckets
         PostMetadataWrites,
         MediaWrites,
         MediaUploads,
+        StaticWrites,
+        StaticUploads,
         CommentWrites,
         UserSelfWrites,
         ApiKeyManagement

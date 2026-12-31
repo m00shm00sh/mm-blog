@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using CsSsg.Src.Auth;
 using CsSsg.Src.Filters;
 using CsSsg.Src.Media;
+using CsSsg.Src.Storage;
 using static CsSsg.Src.Media.FilterConfigurationExtensions;
 using static CsSsg.Src.Post.IManageCommand;
 using SharedContent = CsSsg.Src.Post.SharedContent;

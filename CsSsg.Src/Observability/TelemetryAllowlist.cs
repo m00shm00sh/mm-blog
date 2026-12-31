@@ -53,7 +53,7 @@ internal static class TelemetryAllowlist
     internal static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> MetricTagValues =
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
-            ["content.type"] = new HashSet<string>(["post", "media", "comment"], StringComparer.Ordinal),
+            ["content.type"] = new HashSet<string>(["post", "media", "static", "comment"], StringComparer.Ordinal),
             ["operation"] = new HashSet<string>(
                 ["read", "list", "create", "update", "delete", "rename", "tags", "author", "history",
                     "redact", "edit"],
@@ -77,9 +77,11 @@ internal static class TelemetryAllowlist
             ["csssg.rate_limit.rejections"] = 24,
             ["csssg.media.uploads"] = 16,
             ["csssg.media.upload.bytes"] = 16,
-            ["csssg.media.gc.sweeps"] = 1,
-            ["csssg.media.gc.deleted_blobs"] = 1,
-            ["csssg.media.gc.failures"] = 1,
+            ["csssg.static.uploads"] = 16,
+            ["csssg.static.upload.bytes"] = 16,
+            ["csssg.storage.gc.sweeps"] = 1,
+            ["csssg.storage.gc.deleted_blobs"] = 1,
+            ["csssg.storage.gc.failures"] = 1,
             ["csssg.media.migration.sweeps"] = 1,
             ["csssg.media.migration.migrated_blobs"] = 1,
             ["csssg.media.migration.failed_blobs"] = 1,
