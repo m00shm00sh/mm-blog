@@ -25,7 +25,7 @@ internal static class ApiKeyInstructions
             Create a least-privilege loader user (admin-content only) and an API key:
 
               # 1. Provision a user with the admin-content role (requires the app DB configuration).
-              printf '%s\n' "$PASSWORD" | dotnet run --project CsSsg.AdminCli -- \
+              printf '%s\n' "$PASSWORD" | dotnet run --project tools/CsSsg.AdminCli -- \
                 create-user loader@example.com -d -e special:admin-content
 
               # 2. Log in to obtain a JWT. Replace the password and server URL as needed.

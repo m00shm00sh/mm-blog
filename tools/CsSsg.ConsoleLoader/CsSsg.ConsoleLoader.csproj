@@ -22,7 +22,6 @@
            Microsoft.EntityFrameworkCore.Relational than CsSsg.Src was compiled against. -->
       <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
       <PackageReference Include="MimeTypesMap" Version="1.0.9" />
-      <PackageReference Include="Tommy.Extensions.Configuration" Version="6.2.0" />
     </ItemGroup>
 
     <ItemGroup>
@@ -44,7 +43,8 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\CsSsg.Src\CsSsg.Src.csproj" />
+      <ProjectReference Include="..\CsSsg.Tooling\CsSsg.Tooling.csproj" />
+      <ProjectReference Include="..\..\CsSsg.Src\CsSsg.Src.csproj" />
     </ItemGroup>
 
     <ItemGroup>

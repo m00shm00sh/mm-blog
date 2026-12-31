@@ -1,8 +1,8 @@
 using System.Globalization;
 
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Tommy.Extensions.Configuration;
+
+using CsSsg.Tooling;
 
 namespace CsSsg.StaticLoader;
 
@@ -16,14 +16,7 @@ internal static class Config
 
     internal static (ParsedConfig Config, ILoggerFactory LoggerFactory) Parse(string configFilePath)
     {
-        if (!File.Exists(configFilePath))
-            throw new FileNotFoundException($"configuration file not found: {configFilePath}", configFilePath);
-
-        var builder = new ConfigurationBuilder();
-        builder.SetBasePath(Directory.GetCurrentDirectory());
-        builder.AddTomlFile(configFilePath);
-        builder.AddEnvironmentVariables();
-        var configuration = builder.Build();
+        var configuration = CliConfiguration.LoadToml(configFilePath);
 
         var server = configuration["server"]?.Trim();
         if (string.IsNullOrWhiteSpace(server))
@@ -41,12 +34,7 @@ internal static class Config
         }
 
         var parsed = new ParsedConfig(server, new Login(apiKey), batchSize);
-        var loggerFactory = LoggerFactory.Create(logger =>
-        {
-            logger.AddConfiguration(configuration.GetSection("Logging"));
-            logger.AddConsole();
-            logger.AddDebug();
-        });
+        var loggerFactory = CliConfiguration.CreateLoggerFactory(configuration);
         return (parsed, loggerFactory);
     }
 }

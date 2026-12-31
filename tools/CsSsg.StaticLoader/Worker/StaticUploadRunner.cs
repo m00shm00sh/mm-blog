@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Logging;
 
+using CsSsg.Tooling;
+
 namespace CsSsg.StaticLoader.Worker;
 
-internal sealed partial class StaticUploadRunner(ILoggerFactory loggerFactory, Client client, int batchSize)
+internal sealed partial class StaticUploadRunner(ILoggerFactory loggerFactory, BulkApiClient client, int batchSize)
 {
     private readonly ILogger<StaticUploadRunner> _logger = loggerFactory.CreateLogger<StaticUploadRunner>();
 

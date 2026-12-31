@@ -6,7 +6,7 @@ file paths as command-line arguments, and each file name is converted to the tar
 
 ## Configuration
 
-Copy [`static-loader.toml.example`](../static-loader.toml.example) to `static-loader.toml`:
+Copy [`static-loader.toml.example`](../tools/CsSsg.StaticLoader/static-loader.toml.example) to `static-loader.toml`:
 
 ```toml
 server = "http://localhost:8888"
@@ -26,7 +26,7 @@ The config path defaults to `static-loader.toml` in the current directory. Use `
 ## Usage
 
 ```bash
-dotnet run --project CsSsg.StaticLoader -- path/to/site.css path/to/app.js path/to/logo.png
+dotnet run --project tools/CsSsg.StaticLoader -- path/to/site.css path/to/app.js path/to/logo.png
 ```
 
 Preflight checks every argument is an existing file and rejects duplicate derived slugs before uploading.
@@ -42,7 +42,7 @@ Create a least-privilege loader user and key:
 
 ```bash
 # 1. Provision a user with the admin-content role (requires the app DB configuration).
-printf '%s\n' "$PASSWORD" | dotnet run --project CsSsg.AdminCli -- \
+printf '%s\n' "$PASSWORD" | dotnet run --project tools/CsSsg.AdminCli -- \
   create-user loader@example.com -d -e special:admin-content
 
 # 2. Log in to obtain a JWT.

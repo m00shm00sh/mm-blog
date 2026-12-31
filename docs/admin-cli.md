@@ -12,7 +12,7 @@ CsSsg.AdminCli create-user <email> [-d] [-a] [-e role1,role2]
 The plaintext password is read from the first line of standard input:
 
 ```bash
-printf '%s\n' "$PASSWORD" | dotnet run --project CsSsg.AdminCli -- create-user admin@example.com -a
+printf '%s\n' "$PASSWORD" | dotnet run --project tools/CsSsg.AdminCli -- create-user admin@example.com -a
 ```
 
 Options:
@@ -27,11 +27,11 @@ Examples:
 
 ```bash
 # User with defaults plus an extra editor role.
-printf '%s\n' "$PASSWORD" | dotnet run --project CsSsg.AdminCli -- \
+printf '%s\n' "$PASSWORD" | dotnet run --project tools/CsSsg.AdminCli -- \
   create-user editor@example.com -e view:editors,edit:editors
 
 # No default roles, admin roles, and an additional custom role.
-printf '%s\n' "$PASSWORD" | dotnet run --project CsSsg.AdminCli -- \
+printf '%s\n' "$PASSWORD" | dotnet run --project tools/CsSsg.AdminCli -- \
   create-user admin@example.com -d -a -e special:ops
 ```
 
@@ -40,7 +40,7 @@ Role history revisions created by the CLI use the reserved actor
 admin user listing. Password hashes are generated with the production Argon2id hasher.
 
 Database configuration is read from `DB_URL`, or from `ConnectionStrings:DbUrl` in the standard application
-configuration. The `dotnet run --project CsSsg.AdminCli` launch profile sets `ASPNETCORE_ENVIRONMENT=Development`
+configuration. The `dotnet run --project tools/CsSsg.AdminCli` launch profile sets `ASPNETCORE_ENVIRONMENT=Development`
 and runs from the repository root, so the solution-root `appsettings.Development.json` is loaded automatically.
 When running a built binary directly (or with `--no-launch-profile`), set `ASPNETCORE_ENVIRONMENT=Development` or
 `DOTNET_ENVIRONMENT=Development` and run from the repository root to load `appsettings.Development.json`.

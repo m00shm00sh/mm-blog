@@ -2,6 +2,7 @@ using HeyRed.Mime;
 using Microsoft.Extensions.Logging;
 
 using CsSsg.Src.Bulk;
+using CsSsg.Tooling;
 using MediaEntry = CsSsg.Src.Media.Entry;
 using CsSsg.Src.Post;
 
@@ -10,12 +11,10 @@ namespace CsSsg.ConsoleLoader.Worker;
 /// <summary>
 /// Loads media assets first, rewrites Markdown media links to the resolved media slugs, then uploads posts.
 /// </summary>
-internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client client)
+internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, BulkApiClient client)
 {
     private const int BatchSize = 50;
     private readonly ILogger<LoadRunner> _logger = loggerFactory.CreateLogger<LoadRunner>();
-    private readonly MediaWorker _mediaWorker = new();
-    private readonly PostWorker _postWorker = new();
 
     internal sealed record PreparedContent(string File, string Slug, Contents Contents);
 
@@ -72,7 +71,7 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
 
             if (successes.Count == 0)
                 continue;
-            var tagErrors = await _mediaWorker.BulkSetTagsAsync(
+            var tagErrors = await MediaWorker.BulkSetTagsAsync(
                 [.. successes.Select(s => s.Slug)], client, token);
             for (var i = 0; i < successes.Count && i < tagErrors.Count; i++)
             {
@@ -150,7 +149,7 @@ internal sealed partial class LoadRunner(ILoggerFactory loggerFactory, Client cl
 
             if (successful.Count == 0)
                 continue;
-            var tagErrors = await _postWorker.BulkSetTagsAsync(
+            var tagErrors = await PostWorker.BulkSetTagsAsync(
                 [.. successful.Select(s => s.Slug)], client, token);
             for (var i = 0; i < successful.Count && i < tagErrors.Count; i++)
                 if (tagErrors[i] is { } error)

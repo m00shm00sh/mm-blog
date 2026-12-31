@@ -1,7 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
-
 using Microsoft.Extensions.Logging;
-using Tommy.Extensions.Configuration;
+
+using CsSsg.Tooling;
 
 namespace CsSsg.ConsoleLoader;
 
@@ -23,11 +23,7 @@ internal static class Config
 {
     internal static (ParsedConfig, ILoggerFactory) Parse(string configFilePath)
     {
-        var b = new ConfigurationBuilder();
-        b.SetBasePath(Directory.GetCurrentDirectory());
-        b.AddTomlFile(configFilePath);
-        b.AddEnvironmentVariables();
-        var c = b.Build();
+        var c = CliConfiguration.LoadToml(configFilePath);
         var parsed = c.Get<ParsedConfig>();
         if (string.IsNullOrWhiteSpace(parsed.Login.ApiKey))
         {
@@ -36,13 +32,7 @@ internal static class Config
         }
 
         parsed = parsed with { Login = new Login(parsed.Login.ApiKey.Trim()) };
-        var factory = LoggerFactory.Create(builder =>
-        {
-            var loggingSection = c.GetSection("Logging");
-            builder.AddConfiguration(loggingSection);
-            builder.AddConsole();
-            builder.AddDebug();
-        });
+        var factory = CliConfiguration.CreateLoggerFactory(c);
         return (parsed, factory);
     }
 }

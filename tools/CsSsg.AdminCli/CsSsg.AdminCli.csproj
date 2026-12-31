@@ -9,7 +9,7 @@
 
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
-        <ProjectReference Include="..\CsSsg.Src\CsSsg.Src.csproj" />
+        <ProjectReference Include="..\..\CsSsg.Src\CsSsg.Src.csproj" />
     </ItemGroup>
 
     <ItemGroup>
