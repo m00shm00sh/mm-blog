@@ -214,10 +214,10 @@ internal partial class ContentAccessPermissionFilter(
             return new ContentAccessLookupResult(
                 Option<(AccessLevel, string[], SharedContent.ConcurrencyToken)>.None, false);
 
-        var userTags = user.GetRoles(
+        var userTags = user.GetRoles([
                 RoleNamespace.View,
                 RoleNamespace.Edit,
-                RoleNamespace.EditComment)
+                RoleNamespace.EditComment])
             .Where(t => uidAndTags.Tags.Contains(t.Item2))
             .ToList();
         var readTags = userTags
