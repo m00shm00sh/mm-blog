@@ -1,5 +1,6 @@
 ﻿using CsSsg.ConsoleLoader;
 using CsSsg.ConsoleLoader.Worker;
+using CsSsg.Tooling;
 using LoaderType = CsSsg.ConsoleLoader.Type;
 
 CancellationTokenSource canceller = new();
@@ -10,7 +11,7 @@ Console.CancelKeyPress += (_, e) =>
 };
 
 var (config, loggerFactory) = Config.Parse("console-loader.toml");
-var client = new Client(loggerFactory, config.Login.ApiKey, config.Server);
+var client = new BulkApiClient(loggerFactory, config.Login.ApiKey, config.Server, "csssg-consoleloader/0");
 
 var mediaFiles = await EnumerateAsync(LoaderType.Media);
 var contentFiles = await EnumerateAsync(LoaderType.Content);

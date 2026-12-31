@@ -34,7 +34,7 @@ if [[ "${INSPECTCODE_BUILD:-0}" == "1" ]]; then
     build_args=()
 fi
 
-dotnet tool run jb inspectcode CsSsg.sln \
+dotnet tool run jb inspectcode CsSsg.slnx \
     "${build_args[@]}" \
     --no-updates \
     --format=Sarif \
@@ -76,7 +76,7 @@ lines = [
     "# ReSharper InspectCode report",
     "",
     f"Generated: {datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')}",
-    "Solution: CsSsg.sln",
+    "Solution: CsSsg.slnx",
     f"Minimum severity: {severity}",
     f"Findings: {len(results)}",
     "",

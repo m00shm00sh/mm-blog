@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging;
 
+using CsSsg.Tooling;
 using StaticLoader::CsSsg.StaticLoader;
 using StaticLoader::CsSsg.StaticLoader.Worker;
 
@@ -165,7 +166,7 @@ public class StaticLoaderTests
             });
             using var httpClient = CreateHttpClient(handler, apiKey: "test-key");
             using var loggerFactory = LoggerFactory.Create(_ => { });
-            var client = new Client(loggerFactory, httpClient);
+            var client = new BulkApiClient(loggerFactory, httpClient);
             var runner = new StaticUploadRunner(loggerFactory, client, batchSize: 10);
             var uploads = StaticUploadPlanner.Build([path]);
             var outcomes = await client.PostBulkStaticUpsertAsync(uploads, TestContext.Current.CancellationToken);
@@ -205,7 +206,7 @@ public class StaticLoaderTests
             }));
             using var httpClient = CreateHttpClient(handler);
             using var loggerFactory = LoggerFactory.Create(_ => { });
-            var client = new Client(loggerFactory, httpClient);
+            var client = new BulkApiClient(loggerFactory, httpClient);
             var runner = new StaticUploadRunner(loggerFactory, client, batchSize: 1);
             var uploads = StaticUploadPlanner.Build([path]);
 
@@ -217,7 +218,7 @@ public class StaticLoaderTests
                     Content = new StringContent("missing permit static-uploads")
                 }));
             using var failingHttpClient = CreateHttpClient(failingHandler);
-            var failingClient = new Client(loggerFactory, failingHttpClient);
+            var failingClient = new BulkApiClient(loggerFactory, failingHttpClient);
             var failingRunner = new StaticUploadRunner(loggerFactory, failingClient, batchSize: 1);
             Assert.Equal(1, await failingRunner.RunAsync(uploads, TestContext.Current.CancellationToken));
         }

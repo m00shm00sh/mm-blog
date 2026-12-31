@@ -29,7 +29,7 @@
 - The plaintext password is read from the first line of standard input:
   ```bash
   printf '%s\n' "$PASSWORD" | \
-    dotnet run --project CsSsg.AdminCli -- create-user admin@example.com -a
+    dotnet run --project tools/CsSsg.AdminCli -- create-user admin@example.com -a
   ```
 - Options:
   - `-d`, `--no-default-roles`: omit the default roles (`view:public`, `view:unlisted`, `search:public`,
@@ -42,17 +42,17 @@
   ```bash
   # Default roles plus extra editor roles.
   printf '%s\n' "$PASSWORD" | \
-    dotnet run --project CsSsg.AdminCli -- create-user editor@example.com -e view:editors,edit:editors
+    dotnet run --project tools/CsSsg.AdminCli -- create-user editor@example.com -e view:editors,edit:editors
 
   # No default roles, admin roles, and one extra custom role.
   printf '%s\n' "$PASSWORD" | \
-    dotnet run --project CsSsg.AdminCli -- create-user admin@example.com -d -a -e special:ops
+    dotnet run --project tools/CsSsg.AdminCli -- create-user admin@example.com -d -a -e special:ops
   ```
 - Role history revisions created by the CLI are attributed to the reserved actor
   `cli-provisioning@system.invalid` (`2d29b6d9-6c38-5414-a355-e980fed7fcbe`), which is excluded from the admin
   user listing. Password hashes use the production Argon2id hasher so provisioned users can log in normally.
 - Database configuration is read from `DB_URL` or `ConnectionStrings:DbUrl`. The
-  `dotnet run --project CsSsg.AdminCli` launch profile loads the solution-root `appsettings.Development.json`
+  `dotnet run --project tools/CsSsg.AdminCli` launch profile loads the solution-root `appsettings.Development.json`
   automatically; when running a built binary directly, set `ASPNETCORE_ENVIRONMENT=Development` or
   `DOTNET_ENVIRONMENT=Development` from the repository root. See [docs/admin-cli.md](docs/admin-cli.md) for the
   detailed reference.
@@ -191,7 +191,8 @@
 
 ## Projects:
 - CsSsg.Src: app code
-- CsSsg.AdminCli: command-line user provisioning tool
-- CsSsg.StaticLoader: command-line bulk static asset uploader
+- tools/CsSsg.AdminCli: command-line user provisioning tool
+- tools/CsSsg.StaticLoader: command-line bulk static asset uploader
+- tools/CsSsg.ConsoleLoader: a console loader
+- tools/CsSsg.Tooling: shared CLI configuration and bulk HTTP client
 - CsSsg.Test: unit(ish) tests
-- CsSsg.ConsoleLoader: a console loader

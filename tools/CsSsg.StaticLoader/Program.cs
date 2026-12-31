@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 
 using CsSsg.StaticLoader;
 using CsSsg.StaticLoader.Worker;
+using CsSsg.Tooling;
 
 return await RunAsync(args);
 
@@ -68,7 +69,7 @@ static async Task<int> RunAsync(string[] rawArgs)
         e.Cancel = true;
     };
 
-    var client = new Client(loggerFactory, config.Login.ApiKey, config.Server);
+    var client = new BulkApiClient(loggerFactory, config.Login.ApiKey, config.Server, "csssg-staticloader/0");
     var runner = new StaticUploadRunner(loggerFactory, client, config.BatchSize);
     try
     {
@@ -86,7 +87,7 @@ static void PrintUsage()
 {
     Console.Error.WriteLine("""
         Usage:
-          dotnet run --project CsSsg.StaticLoader -- [--config <path>] <file> [<file> ...]
+          dotnet run --project tools/CsSsg.StaticLoader -- [--config <path>] <file> [<file> ...]
 
         Uploads the given files to the bulk static upsert API using static-loader.toml by default.
         Each argument is a file path; the target static slug is derived from the file name.

@@ -3,10 +3,7 @@
   "profiles": {
     "default": {
       "commandName": "Project",
-      "workingDirectory": "..",
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
-      }
+      "workingDirectory": "../.."
     }
   }
 }

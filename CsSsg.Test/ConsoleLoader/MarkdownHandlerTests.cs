@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using CsSsg.Tooling;
 using Loader::CsSsg.ConsoleLoader;
 using Loader::CsSsg.ConsoleLoader.Worker;
 
@@ -100,7 +101,7 @@ public class MarkdownHandlerTests
         using var http = new HttpClient(handler);
         http.BaseAddress = new Uri("http://loader.test");
         var loggerFactory = NullLoggerFactory.Instance;
-        var client = new Client(loggerFactory, http);
+        var client = new BulkApiClient(loggerFactory, http);
         var runner = new LoadRunner(loggerFactory, client);
 
         await runner.RunAsync([(media, DateTime.UtcNow)], [(content, DateTime.UtcNow)],
