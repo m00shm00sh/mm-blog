@@ -94,9 +94,10 @@ public class StaticLoaderTests
     public void TestApiKeyInstructions_IncludesRolePermitAndConfigPath()
     {
         var text = ApiKeyInstructions.Text("custom-loader.toml");
+        var lines = text.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
         Assert.Contains("custom-loader.toml", text);
-        Assert.Contains("special:admin-content", text);
-        Assert.Contains("static-uploads", text);
+        Assert.Contains("  - special:admin-content", lines);
+        Assert.Contains("  - static-uploads", lines);
         Assert.Contains("/api/v1/user/api-keys", text);
         Assert.Contains("CsSsg.AdminCli", text);
     }

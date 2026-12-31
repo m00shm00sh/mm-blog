@@ -7,7 +7,8 @@ internal static class ApiKeyInstructions
     private static ApiKeySetupOptions Options(string configPath) => new(
         ToolName: "console-loader",
         ConfigPath: configPath,
-        Description: "The console loader needs an API key whose owner has the special:create-media and special:create-post roles and whose permit set includes media-uploads, media-writes, post-content-writes, and post-metadata-writes.",
+        Description: "The console loader needs an API key. Its owner must have the roles below, "
+            + "and the key must have the permits below.",
         ConfigExample: """
             server = "http://localhost:8888"
 
