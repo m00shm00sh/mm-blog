@@ -7,7 +7,8 @@ internal static class ApiKeyInstructions
     private static ApiKeySetupOptions Options(string configPath) => new(
         ToolName: "static-loader",
         ConfigPath: configPath,
-        Description: "The static loader needs an API key whose owner has the special:admin-content role and whose permit set includes static-uploads.",
+        Description: "The static loader needs an API key. Its owner must have the roles below, "
+            + "and the key must have the permits below.",
         ConfigExample: """
             server = "http://localhost:8888"
             # batch_size = 50

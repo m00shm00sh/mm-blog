@@ -54,13 +54,14 @@ public class ConfigTests
     public void TestApiKeyInstructions_IncludesRolesPermitsAndRoutes()
     {
         var text = ApiKeyInstructions.Text("console-loader.toml");
+        var lines = text.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
         Assert.Contains("console-loader.toml", text);
-        Assert.Contains("special:create-media", text);
-        Assert.Contains("special:create-post", text);
-        Assert.Contains("media-uploads", text);
-        Assert.Contains("media-writes", text);
-        Assert.Contains("post-content-writes", text);
-        Assert.Contains("post-metadata-writes", text);
+        Assert.Contains("  - special:create-media", lines);
+        Assert.Contains("  - special:create-post", lines);
+        Assert.Contains("  - media-uploads", lines);
+        Assert.Contains("  - media-writes", lines);
+        Assert.Contains("  - post-content-writes", lines);
+        Assert.Contains("  - post-metadata-writes", lines);
         Assert.Contains("/api/v1/user/api-keys", text);
         Assert.Contains("tools/CsSsg.AdminCli", text);
     }
