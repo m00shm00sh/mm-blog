@@ -12,13 +12,12 @@ internal static class RoutingExtensions
     extension(WebApplication app)
     {
         public void AddStaticAssetRoutes(Features flags, ILoggerFactory loggerFactory, Resolver resolver,
-            IFusionCache cache, AppMetrics metrics, IOptions<S3StorageOptions>? s3Options)
+            IFusionCache cache, AppMetrics metrics, IOptions<S3StorageOptions>? s3Options, string apiPrefix)
         {
-            flags.Gate(Features.HtmlApi, () =>
-            {
-                var impl = new RoutingImpl(loggerFactory, resolver, cache, metrics, s3Options);
-                impl.AddHtmlRoutes(app);
-            });
+            var impl = new RoutingImpl(loggerFactory, resolver, cache, metrics, s3Options);
+            impl.AddPublicRoutes(app);
+            flags.Gate(Features.HtmlApi, () => impl.AddHtmlRoutes(app));
+            flags.Gate(Features.JsonApi, () => impl.AddJsonRoutes(app, apiPrefix));
         }
     }
 }

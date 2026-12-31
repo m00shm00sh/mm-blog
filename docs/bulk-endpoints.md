@@ -60,6 +60,12 @@ names:
 | `POST /api/v1/bulk/media/rename` | `{ "slug": "..." }` | `{ "rename_to": "..." }` | `{ "slug": "..." }` |
 | `POST /api/v1/bulk/media/tags` | `{ "slug": "..." }` | `IManageCommand.SetTags` | none |
 | `POST /api/v1/bulk/media/chauthor` | `{ "slug": "..." }` | `IManageCommand.SetAuthor` | none |
+| `POST /api/v1/bulk/static/upsert` | `slug` | manifest + file part | `slug`, `created` |
+| `POST /api/v1/bulk/static/update` | `slug` | manifest + file part | none |
+| `POST /api/v1/bulk/static/fetch` | `slug`, `revision`? | content/revisions flags | content/metadata/revisions |
+| `POST /api/v1/bulk/static/list` | none | listing filters | entries |
+| `POST /api/v1/bulk/static/rename` | `{ "slug": "..." }` | `{ "rename_to": "..." }` | `{ "slug": "..." }` |
+| `POST /api/v1/bulk/static/delete` | `{ "slug": "..." }` | none | none |
 | `POST /api/v1/bulk/user/roles/list` | `{ "email": "..." }` | none | `{ "roles": RoleAssignment[] }` |
 | `POST /api/v1/bulk/user/roles/replace` | `{ "email": "..." }` | `RoleAssignment[]` | none |
 | `POST /api/v1/bulk/user/delete` | `{ "email": "..." }` | none | none |
@@ -282,6 +288,10 @@ content fetch with `Accept: application/json` returns `406`.
     `blog/delete`, `rename`, `tags`, `chauthor` → `post-metadata-writes`.
   - `media/create`, `update`, `upsert` → `media-uploads`; `media/fetch` → `view-media-objects`;
     `media/list` → `view-media`; `media/delete`, `rename`, `tags`, `chauthor` → `media-writes`.
+  - `static/upsert`, `update` → `static-uploads`; `static/fetch` → `view-static-objects`;
+    `static/list` → `view-static`; `static/rename`, `delete` → `static-writes`. Static upload routes use
+    multipart `manifest` + file parts like media, and static rename returns `409 conflict` when the target slug
+    exists instead of suffixing or overwriting. See [../CsSsg.Src/Static/README.md](../CsSsg.Src/Static/README.md).
   - `user/roles/list` → `view-roles`; `user/roles/replace` → `admin-role-actions`; `user/delete` →
     `user-self-writes`. Mixed-bucket bulk requests are out of scope.
 - Bulk blog listing and search no longer share `view-posts` with single-item routes. Keys need the exact

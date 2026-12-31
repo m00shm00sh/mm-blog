@@ -22,7 +22,10 @@ A permit is a rate-limit bucket name. A key may use an endpoint only when it has
 opt-in. Only content and bulk buckets are valid key permits; user, role, admin, login, and key-management
 buckets remain JWT-only. Bulk endpoints require the exact item-bucket permit: `bulk-listing` for
 `POST /api/v1/bulk/blog/list` and `bulk-search` for `POST /api/v1/bulk/blog/search`. Both are in
-`ApiKeyPermitCatalog.AllowedPermits`. A key holding only `view-posts` is not accepted on those routes and
+`ApiKeyPermitCatalog.AllowedPermits`. Static assets use their own static-specific permits:
+`static-uploads` for upload/upsert/update, `static-writes` for rename/delete, `view-static` for listing,
+`view-static-objects` for blob fetches, and `view-static-history` for metadata/revisions. See
+[../CsSsg.Src/Static/README.md](../CsSsg.Src/Static/README.md). A key holding only `view-posts` is not accepted on those routes and
 must be re-scoped to the new permits; there is no legacy fallback.
 
 | State | Result |

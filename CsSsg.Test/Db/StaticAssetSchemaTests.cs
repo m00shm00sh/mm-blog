@@ -1,3 +1,4 @@
+using EntityFramework.Exceptions.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -7,8 +8,8 @@ using CsSsg.Test.Fixtures;
 namespace CsSsg.Test.Db;
 
 /// <summary>
-/// Exercises the static asset schema, revision triggers, slug conflict resolution, and optimistic concurrency
-/// fields directly through SQL.
+/// Exercises the static asset schema, revision triggers, slug uniqueness, and optimistic concurrency fields
+/// directly through SQL.
 /// </summary>
 public class StaticAssetSchemaTests(PostgresFixture fixture) : IClassFixture<PostgresFixture>
 {
@@ -90,7 +91,7 @@ public class StaticAssetSchemaTests(PostgresFixture fixture) : IClassFixture<Pos
     }
 
     [Fact]
-    public async Task TestStaticAssetSlugConflictsAndRename_BumpPVer()
+    public async Task TestStaticAssetSlugUniquenessAndRename_BumpPVer()
     {
         await using var db = _contextFactory();
         var token = TestContext.Current.CancellationToken;
@@ -101,19 +102,10 @@ public class StaticAssetSchemaTests(PostgresFixture fixture) : IClassFixture<Pos
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO static_assets (id, slug, author_id) VALUES ({firstId}, 'index.css', {userId})",
             token);
-        await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO static_assets (id, slug, author_id) VALUES ({secondId}, 'index.css', {userId})",
-            token);
-
-        var slugs = await db.StaticAssets.AsNoTracking()
-            .Where(a => a.Id == firstId || a.Id == secondId)
-            .Select(a => new { a.Id, a.Slug, a.PVer })
-            .ToListAsync(token);
-        var resolved = slugs.Single(a => a.Id == secondId);
-        Assert.Multiple(
-            () => Assert.Equal("index.css", slugs.Single(a => a.Id == firstId).Slug),
-            () => Assert.Matches(@"^index\.[0-9a-f]{32}\.css$", resolved.Slug),
-            () => Assert.Equal(1, resolved.PVer));
+        await Assert.ThrowsAsync<UniqueConstraintException>(
+            async () => await db.Database.ExecuteSqlAsync(
+                $"INSERT INTO static_assets (id, slug, author_id) VALUES ({secondId}, 'index.css', {userId})",
+                token));
 
         await db.Database.ExecuteSqlAsync(
             $"UPDATE static_assets SET slug = 'renamed.css' WHERE id = {firstId}", token);

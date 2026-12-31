@@ -80,7 +80,7 @@ Cardinality budgets:
 
 Allowed tag values:
 
-- `content.type`: `post`, `media`, `comment`
+- `content.type`: `post`, `media`, `static`, `comment`
 - `operation`: content operation name (`read`, `list`, `create`, `update`, `delete`, `rename`, `tags`,
   `author`, `history`, `redact`) or media upload operation (`create`, `edit`)
 - `result`: `success`, `not_found`, `forbidden`, `conflict`, `bad_request`, `error`, `failure`,

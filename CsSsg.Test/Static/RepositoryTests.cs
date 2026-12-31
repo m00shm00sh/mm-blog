@@ -52,26 +52,130 @@ public class RepositoryTests(PostgresFixture fixture) : IClassFixture<PostgresFi
         location = location == "long" ? new string('a', 256) : location;
         var slug = slugVariant == "long" ? new string('a', 246) : slugVariant;
 
-        var result = await db.CreateNewStaticAsync(userId, slug, new StaticObject(contentType, location, size), token);
+        var result = await db.UpsertStaticAsync(userId, slug, new StaticObject(contentType, location, size), token);
         result.RequireFailure(Logger, "create-invalid", expected);
     }
 
     [Fact]
-    public async Task TestCreateDuplicateSlug_ResolvesAndReadsBack()
+    public async Task TestUpsertDuplicateSlug_OverwritesWithoutSuffix()
     {
         await using var db = _contextFactory();
         var token = TestContext.Current.CancellationToken;
         var userId = await CreateUserAsync(db, token);
 
-        var first = (await db.CreateNewStaticAsync(userId, "index.css", MakeObject("one"), token))
+        var first = (await db.UpsertStaticAsync(userId, "index.css", MakeObject("one"), token))
             .RequireSuccess(Logger, "create-first");
-        var second = (await db.CreateNewStaticAsync(userId, "index.css", MakeObject("two"), token))
+        var second = (await db.UpsertStaticAsync(userId, "index.css", MakeObject("two"), token))
             .RequireSuccess(Logger, "create-second");
 
-        Assert.Equal("index.css", first.InsertedName);
-        Assert.False(first.DidDuplicateResolution);
-        Assert.Matches(@"^index\.[0-9a-f]{32}\.css$", second.InsertedName);
-        Assert.True(second.DidDuplicateResolution);
+        Assert.Equal(new StaticUploadResult("index.css", true), first);
+        Assert.Equal(new StaticUploadResult("index.css", false), second);
+        var metadata = await db.GetMetadataForStaticAsync("index.css", token, expandRevisions: true);
+        Assert.NotNull(metadata);
+        Assert.Equal(2, metadata.Value.Item1.RevisionCount);
+        Assert.Equal("s3:static:two",
+            (await db.GetObjectLocationForSlugAsync("index.css", token)).Match(x => x.ContentLocation, _ => ""));
+        Assert.Equal("s3:static:one",
+            (await db.GetObjectLocationForSlugAsync("index.css", token, revision: 1))
+            .Match(x => x.ContentLocation, _ => ""));
+    }
+
+    [Fact]
+    public async Task TestRename_ConflictsWhenTargetExists()
+    {
+        await using var db = _contextFactory();
+        var token = TestContext.Current.CancellationToken;
+        var userId = await CreateUserAsync(db, token);
+        (await db.UpsertStaticAsync(userId, "source.css", MakeObject("one"), token))
+            .RequireSuccess(Logger, "create-source");
+        (await db.UpsertStaticAsync(userId, "target.css", MakeObject("two"), token))
+            .RequireSuccess(Logger, "create-target");
+
+        (await db.RenameStaticSlugAsync(userId, "missing.css", "new.css", token))
+            .RequireFailure(Logger, "rename-missing", Failure.NotFound);
+        (await db.RenameStaticSlugAsync(userId, "source.css", "target.css", token))
+            .RequireFailure(Logger, "rename-conflict", Failure.Conflict);
+        var freeRename = (await db.RenameStaticSlugAsync(userId, "source.css", "renamed.css", token))
+            .RequireSuccess(Logger, "rename-free");
+        Assert.Equal("renamed.css", freeRename);
+        Assert.Null(await db.GetMetadataForStaticAsync("source.css", token));
+        Assert.NotNull(await db.GetMetadataForStaticAsync("renamed.css", token));
+        Assert.NotNull(await db.GetMetadataForStaticAsync("target.css", token));
+    }
+
+    [Fact]
+    public async Task TestUpsertConflicts_WhenTargetAppearsWhileWaitingForLock()
+    {
+        await using var db = _contextFactory();
+        var token = TestContext.Current.CancellationToken;
+        var userId = await CreateUserAsync(db, token);
+        var source = $"source-{Guid.NewGuid():N}.css";
+        var target = $"target-{Guid.NewGuid():N}.css";
+        (await db.UpsertStaticAsync(userId, source, MakeObject("one"), token))
+            .RequireSuccess(Logger, "create-source");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({"static_asset:" + target}, 0))", token);
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE static_assets SET slug = {target} WHERE slug = {source}", token);
+
+        await using var upsertDb = _contextFactory();
+        var upsertTask = upsertDb.UpsertStaticAsync(userId, target, MakeObject("two"), token);
+        await WaitForAdvisoryLockWaiterAsync(token);
+        await transaction.CommitAsync(token);
+
+        var result = await upsertTask;
+        result.RequireFailure(Logger, "concurrent-upsert", Failure.Conflict);
+    }
+
+    [Fact]
+    public async Task TestRenameConflicts_WhenUpsertCreatesTargetWhileWaitingForLock()
+    {
+        await using var db = _contextFactory();
+        var token = TestContext.Current.CancellationToken;
+        var userId = await CreateUserAsync(db, token);
+        // The source slug sorts before the target slug so the rename blocks on the source lock first and
+        // leaves the target lock available for the concurrent upsert.
+        var source = $"a-source-{Guid.NewGuid():N}.css";
+        var target = $"z-target-{Guid.NewGuid():N}.css";
+        (await db.UpsertStaticAsync(userId, source, MakeObject("one"), token))
+            .RequireSuccess(Logger, "create-source");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({"static_asset:" + source}, 0))", token);
+
+        await using var renameDb = _contextFactory();
+        var renameTask = renameDb.RenameStaticSlugAsync(userId, source, target, token);
+        await WaitForAdvisoryLockWaiterAsync(token);
+
+        await using var upsertDb = _contextFactory();
+        (await upsertDb.UpsertStaticAsync(userId, target, MakeObject("two"), token))
+            .RequireSuccess(Logger, "concurrent-upsert");
+        await transaction.CommitAsync(token);
+
+        var result = await renameTask;
+        result.RequireFailure(Logger, "concurrent-rename", Failure.Conflict);
+    }
+
+    private async Task WaitForAdvisoryLockWaiterAsync(CancellationToken token)
+    {
+        await using var monitor = _contextFactory();
+        var connection = monitor.Database.GetDbConnection();
+        await connection.OpenAsync(token);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted";
+            var count = Convert.ToInt64(await command.ExecuteScalarAsync(token));
+            if (count > 0)
+                return;
+            await Task.Delay(20, token);
+        }
+
+        throw new TimeoutException("timed out waiting for advisory lock waiter");
     }
 
     [Fact]
@@ -80,7 +184,7 @@ public class RepositoryTests(PostgresFixture fixture) : IClassFixture<PostgresFi
         await using var db = _contextFactory();
         var token = TestContext.Current.CancellationToken;
         var userId = await CreateUserAsync(db, token);
-        (await db.CreateNewStaticAsync(userId, "asset.css", MakeObject("one"), token))
+        (await db.UpsertStaticAsync(userId, "asset.css", MakeObject("one"), token))
             .RequireSuccess(Logger, "create-asset");
         var metadata = await db.GetMetadataForStaticAsync("asset.css", token, expandRevisions: true);
         Assert.NotNull(metadata);
@@ -126,7 +230,7 @@ public class RepositoryTests(PostgresFixture fixture) : IClassFixture<PostgresFi
         await using var db = _contextFactory();
         var token = TestContext.Current.CancellationToken;
         var userId = await CreateUserAsync(db, token);
-        (await db.CreateNewStaticAsync(userId, "delete.css", MakeObject("one"), token))
+        (await db.UpsertStaticAsync(userId, "delete.css", MakeObject("one"), token))
             .RequireSuccess(Logger, "create-delete-target");
         var metadata = await db.GetMetadataForStaticAsync("delete.css", token);
         Assert.NotNull(metadata);
@@ -164,7 +268,7 @@ public class RepositoryTests(PostgresFixture fixture) : IClassFixture<PostgresFi
         await using var db = _contextFactory();
         var token = TestContext.Current.CancellationToken;
         var userId = await CreateUserAsync(db, token);
-        (await db.CreateNewStaticAsync(userId, "listed.css", MakeObject("listed"), token))
+        (await db.UpsertStaticAsync(userId, "listed.css", MakeObject("listed"), token))
             .RequireSuccess(Logger, "create-listed-asset");
         var entries = await db.GetAllStaticEntriesAsync(DateTimeOffset.UtcNow.AddYears(1), 100, token);
         var entry = Assert.Single(entries, e => e.Slug == "listed.css");

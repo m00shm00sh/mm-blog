@@ -166,6 +166,9 @@
   configuration/secrets keyed by label and path-style addressing is derived from whether `service_url` is set.
 - Configure `S3` options for AWS S3 or any compatible endpoint, see
   [CsSsg.Src/Storage/README.md](CsSsg.Src/Storage/README.md) for configuration, migration, and local development.
+- Static assets expose JSON/bulk management APIs and API-key permits; see
+  [CsSsg.Src/Static/README.md](CsSsg.Src/Static/README.md) for routes, permits, upsert/rename semantics, and
+  concurrency behavior.
 
 ## Search:
 - Post search uses EF Core queries over `post_search_documents`: weighted English full-text `tsvector` search

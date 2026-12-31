@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using CsSsg.Src.Db;
 using CsSsg.Src.Observability;
 using CsSsg.Src.Post;
+using CsSsg.Src.Storage;
 using CsSsg.Src.SharedTypes;
 using static CsSsg.Src.Post.SharedContent;
 using static CsSsg.Src.Post.SharedContentFiles;
@@ -13,6 +14,17 @@ namespace CsSsg.Src.Static;
 
 internal static class RepositorySupport
 {
+    internal static async Task AcquireSlugLocksAsync(AppDbContext ctx, IEnumerable<string> slugs,
+        CancellationToken token)
+    {
+        foreach (var slug in slugs.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            var key = "static_asset:" + slug;
+            await ctx.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", token);
+        }
+    }
+
     internal static StaticAsset MakeStaticAssetRow(Guid authorId, string slug)
         => new()
         {
@@ -78,6 +90,7 @@ internal static class RepositoryExtensions
                     ContentType = a.LatestContentRevision != null ? a.LatestContentRevision.ContentType : null!,
                     Size = a.LatestContentRevision != null ? (long?)a.LatestContentRevision.ContentLength : null,
                     a.UpdatedAt,
+                    a.NumberOfRevisions,
                     ContentRevisions = expandRevisions
                         ? a.ContentRevisions
                             .OrderByDescending(r => r.RevisionNumber)
@@ -104,7 +117,7 @@ internal static class RepositoryExtensions
                 ContentType: row.ContentType,
                 Size: row.Size.Value,
                 LastModified: row.UpdatedAt,
-                RevisionCount: expandRevisions ? row.ContentRevisions.Count() : 0,
+                RevisionCount: row.NumberOfRevisions,
                 Revisions: row.ContentRevisions);
             return (entry, row.ConcurrencyToken);
         }
@@ -137,10 +150,10 @@ internal static class RepositoryExtensions
             => GetObjectLocationForContentAsync<StaticAsset, StaticRevision>(ctx.StaticAssets, slug, revision,
                 null, token);
 
-        public async Task<Either<Failure, InsertResult>> CreateNewStaticAsync(Guid userId, string slug,
+        public async Task<Either<Failure, StaticUploadResult>> UpsertStaticAsync(Guid userId, string slug,
             ContentBlob entry, CancellationToken token)
         {
-            using var operation = RepositoryOperation.Start("repo.static.create", "insert");
+            using var operation = RepositoryOperation.Start("repo.static.upsert", "upsert");
             var objectValidity = entry.CheckValidity();
             if (objectValidity is not null)
             {
@@ -148,32 +161,70 @@ internal static class RepositoryExtensions
                 return objectValidity.Value;
             }
 
-            var toInsert = RepositorySupport.MakeStaticAssetRow(userId, slug);
-            var validity = toInsert.CheckValidity();
+            var candidate = RepositorySupport.MakeStaticAssetRow(userId, slug);
+            var validity = candidate.CheckValidity();
             if (validity is not null)
             {
                 operation.SetResult(validity.Value);
                 return validity.Value;
             }
 
-            var revision = entry.ToRevisionRow(userId);
-            validity = revision.CheckValidity();
+            var revisionTemplate = entry.ToRevisionRow(userId);
+            validity = revisionTemplate.CheckValidity();
             if (validity is not null)
             {
                 operation.SetResult(validity.Value);
                 return validity.Value;
             }
 
-            toInsert.Id = Guid.CreateVersion7();
-            revision.Id = Guid.CreateVersion7();
-            var result = await ctx.CreateContentWithRevisionAsync(ctx.StaticAssets, toInsert, revision,
-                (asset, rev) =>
+            var result = default(StaticUploadResult);
+            var failure = await ctx.ExecuteFailableTransactionAsync(async ct =>
+            {
+                ctx.ChangeTracker.Clear();
+                // Read existence before waiting on the slug lock. If the target appears while we wait for a
+                // concurrent rename/upsert, this operation is the later concurrent writer and must conflict.
+                var existedBeforeLock = await ctx.StaticAssets.AsNoTracking()
+                    .AnyAsync(a => a.Slug == slug, ct);
+                await RepositorySupport.AcquireSlugLocksAsync(ctx, [slug], ct);
+                ctx.ChangeTracker.Clear();
+                var existingId = await ctx.StaticAssets.AsNoTracking()
+                    .Where(a => a.Slug == slug)
+                    .Select(a => (Guid?)a.Id)
+                    .SingleOrDefaultAsync(ct);
+                if (existedBeforeLock != existingId.HasValue)
+                    throw new FailureException(Failure.Conflict);
+
+                var revision = entry.ToRevisionRow(userId);
+                revision.Id = Guid.CreateVersion7();
+                if (existingId is null)
                 {
-                    rev.AssetId = asset.Id;
-                    asset.ContentRevisions.Clear();
-                    asset.ContentRevisions.Add(rev);
-                }, token);
-            operation.SetResult(result);
+                    var toAdd = RepositorySupport.MakeStaticAssetRow(userId, slug);
+                    toAdd.Id = Guid.CreateVersion7();
+                    revision.AssetId = toAdd.Id;
+                    toAdd.ContentRevisions.Add(revision);
+                    ctx.StaticAssets.Add(toAdd);
+                    result = new StaticUploadResult(slug, true);
+                }
+                else
+                {
+                    revision.AssetId = existingId.Value;
+                    ctx.StaticRevisions.Add(revision);
+                    result = new StaticUploadResult(slug, false);
+                }
+
+                if ((await ctx.TryToCommitChangesAsync(ct)).ToNullable() is { } saveFailure)
+                    throw new FailureException(saveFailure);
+                ctx.ChangeTracker.Clear();
+                await ctx.RemoveInflightBlobsAsync([entry.ContentLocation], ct);
+            }, token);
+            if (failure.IsSome)
+            {
+                var code = failure.Match(f => f, () => default);
+                operation.SetResult(code);
+                return code;
+            }
+
+            operation.SetResult("success");
             return result;
         }
 
@@ -194,9 +245,62 @@ internal static class RepositoryExtensions
                 (rev, ownerId) => rev.AssetId = ownerId, token);
         }
 
-        public Task<Either<Failure, string>> RenameStaticSlugAsync(Guid userId, string oldSlug, string newSlug,
-            ConcurrencyToken cToken, CancellationToken token)
-            => ctx.DoUpdateSlugAsync(ctx.StaticAssets, userId, oldSlug, newSlug, cToken, token);
+        public async Task<Either<Failure, string>> RenameStaticSlugAsync(Guid userId, string oldSlug, string newSlug,
+            CancellationToken token)
+        {
+            using var operation = RepositoryOperation.Start("repo.static.rename", "update");
+            var candidate = RepositorySupport.MakeStaticAssetRow(userId, newSlug);
+            var validity = candidate.CheckValidity();
+            if (validity is not null)
+            {
+                operation.SetResult(validity.Value);
+                return validity.Value;
+            }
+
+            if (oldSlug == newSlug)
+            {
+                var exists = await ctx.StaticAssets.AsNoTracking().AnyAsync(a => a.Slug == oldSlug, token);
+                if (!exists)
+                {
+                    operation.SetResult(Failure.NotFound);
+                    return Failure.NotFound;
+                }
+
+                operation.SetResult("success");
+                return newSlug;
+            }
+
+            var failure = await ctx.ExecuteFailableTransactionAsync(async ct =>
+            {
+                ctx.ChangeTracker.Clear();
+                // Snapshot source existence before waiting on the shared slug locks so a concurrent rename
+                // that moved the source first is reported as a conflict rather than a misleading 404.
+                var sourceExistedBeforeLock = await ctx.StaticAssets.AsNoTracking()
+                    .AnyAsync(a => a.Slug == oldSlug, ct);
+                await RepositorySupport.AcquireSlugLocksAsync(ctx, [oldSlug, newSlug], ct);
+                ctx.ChangeTracker.Clear();
+                var source = await ctx.StaticAssets.SingleOrDefaultAsync(a => a.Slug == oldSlug, ct);
+                if (source is null)
+                    throw new FailureException(
+                        sourceExistedBeforeLock ? Failure.Conflict : Failure.NotFound);
+                var targetExists = await ctx.StaticAssets.AsNoTracking().AnyAsync(a => a.Slug == newSlug, ct);
+                if (targetExists)
+                    throw new FailureException(Failure.Conflict);
+                source.Slug = newSlug;
+                if ((await ctx.TryToCommitChangesAsync(ct)).ToNullable() is { } saveFailure)
+                    throw new FailureException(saveFailure);
+                ctx.ChangeTracker.Clear();
+            }, token);
+            if (failure.IsSome)
+            {
+                var code = failure.Match(f => f, () => default);
+                operation.SetResult(code);
+                return code;
+            }
+
+            operation.SetResult("success");
+            return newSlug;
+        }
 
         public async Task<Either<Failure, IEnumerable<string>>> DeleteStaticAsync(string slug,
             ConcurrencyToken cToken, Func<IEnumerable<string>, Option<Failure>> preflight, CancellationToken token)

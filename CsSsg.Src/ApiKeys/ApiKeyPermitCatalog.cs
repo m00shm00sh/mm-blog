@@ -20,6 +20,9 @@ internal static class ApiKeyPermitCatalog
         RateLimitBuckets.ViewMedia,
         RateLimitBuckets.ViewMediaHistory,
         RateLimitBuckets.ViewMediaObjects,
+        RateLimitBuckets.ViewStatic,
+        RateLimitBuckets.ViewStaticHistory,
+        RateLimitBuckets.ViewStaticObjects,
         RateLimitBuckets.ViewPosts,
         RateLimitBuckets.BulkListing,
         RateLimitBuckets.BulkSearch,
@@ -29,6 +32,8 @@ internal static class ApiKeyPermitCatalog
         RateLimitBuckets.PostMetadataWrites,
         RateLimitBuckets.MediaWrites,
         RateLimitBuckets.MediaUploads,
+        RateLimitBuckets.StaticWrites,
+        RateLimitBuckets.StaticUploads,
         RateLimitBuckets.CommentWrites
     ];
 

@@ -27,7 +27,7 @@ using static CsSsg.Src.Static.RoutingConstants;
 
 namespace CsSsg.Src.Static;
 
-internal sealed class RoutingImpl(
+internal sealed partial class RoutingImpl(
     ILoggerFactory loggerFactory,
     Resolver resolver,
     IFusionCache cache,
@@ -40,45 +40,49 @@ internal sealed class RoutingImpl(
     private static string LinkForName(string? name)
         => $"{STATIC_PREFIX}/{name}";
 
+    internal void AddPublicRoutes(WebApplication app)
+    {
+        app.MapGet(STATIC_PREFIX + NAME_SLUG, InvokeDoGetStaticAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitBuckets.ViewStaticObjects)
+            .AddIfModifiedSinceFilter(IfModifiedSinceFilterConfig)
+            .Produces(StatusCodes.Status304NotModified)
+            .AnnotateProducesFailure(badRequest: false, noHandler: true);
+    }
+
     internal void AddHtmlRoutes(WebApplication app)
     {
         app.MapGet(STATIC_PREFIX, GetListingAsync)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.ViewMedia);
-
-        app.MapGet(STATIC_PREFIX + NAME_SLUG, InvokeDoGetStaticAsync)
-            .UseCookieAuthentication()
-            .AllowAnonymous()
-            .RequireRateLimiting(RateLimitBuckets.ViewPosts)
-            .AddIfModifiedSinceFilter(IfModifiedSinceFilterConfig);
+            .RequireRateLimiting(RateLimitBuckets.ViewStatic);
 
         app.MapGet(STATIC_PREFIX + NEW_SLUG, GetCreator)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.MediaWrites);
+            .RequireRateLimiting(RateLimitBuckets.StaticWrites);
 
         app.MapPost(STATIC_PREFIX, SubmitCreationFormAsync)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.MediaUploads);
+            .RequireRateLimiting(RateLimitBuckets.StaticUploads);
 
         app.MapGet(STATIC_PREFIX + NAME_SLUG + EDIT_SUFFIX, GetUpdaterForNameAsync)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.MediaWrites);
+            .RequireRateLimiting(RateLimitBuckets.StaticWrites);
 
         app.MapPost(STATIC_PREFIX + NAME_SLUG, SubmitUpdateFormForNameAsync)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.MediaUploads);
+            .RequireRateLimiting(RateLimitBuckets.StaticUploads);
 
         app.MapGet(STATIC_PREFIX + NAME_SLUG + MANAGE_SUFFIX, GetManagePageForNameAsync)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.ViewMediaHistory);
+            .RequireRateLimiting(RateLimitBuckets.ViewStaticHistory);
 
         app.MapPost(STATIC_PREFIX + NAME_SLUG + SUBMIT_RENAME_SUFFIX, SubmitRenameForNameAsync)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.MediaWrites);
+            .RequireRateLimiting(RateLimitBuckets.StaticWrites);
 
         app.MapPost(STATIC_PREFIX + NAME_SLUG + SUBMIT_DELETE_SUFFIX, SubmitDeleteForNameAsync)
             .UseCookieAuthentication()
-            .RequireRateLimiting(RateLimitBuckets.MediaWrites);
+            .RequireRateLimiting(RateLimitBuckets.StaticWrites);
     }
 
     private static bool HasAdmin(ClaimsPrincipal auth)
@@ -87,9 +91,8 @@ internal sealed class RoutingImpl(
     private static PostLayout MakeHeader()
         => ContentPageHelpers.MakeHeader(Media.RoutingConstants.MEDIA_PREFIX);
 
-    private async Task<Results<FileStreamHttpResult, NotFound, StatusCodeHttpResult>>
-        InvokeDoGetStaticAsync(string name, HttpContext ctx, StorageConnections conns, CancellationToken token,
-            int revision = 0)
+    private async Task<Either<Failure, (ContentBlob Blob, Stream Stream)>> DoGetStaticForNameAsync(
+        string name, StorageConnections conns, CancellationToken token, int revision = 0)
     {
         using var operation = ContentOperation.Start(metrics, "static", "read");
         var locationResult = await cache.GetOrSetAsync(
@@ -100,17 +103,18 @@ internal sealed class RoutingImpl(
         if (locationResult.Case is Failure locationFailure)
         {
             operation.SetResult(locationFailure);
-            return locationFailure switch
-            {
-                Failure.NotFound => TypedResults.NotFound(),
-                Failure.NoHandler => TypedResults.StatusCode(StatusCodes.Status503ServiceUnavailable),
-                Failure.NotPermitted or Failure.Conflict or Failure.TooLong or Failure.BadRequest =>
-                    throw UnexpectedEnumValueException.Create(locationFailure),
-                _ => throw UnexpectedEnumValueException.Create(locationFailure)
-            };
+            return locationFailure;
         }
         var location = locationResult.Match(x => x, _ => throw new InvalidOperationException());
         var result = await ContentAssetOperations.FetchBlobAsync(resolver, conns, location, token);
+        return operation.Track(result);
+    }
+
+    private async Task<Results<FileStreamHttpResult, NotFound, StatusCodeHttpResult>>
+        InvokeDoGetStaticAsync(string name, HttpContext ctx, StorageConnections conns, CancellationToken token,
+            int revision = 0)
+    {
+        var result = await DoGetStaticForNameAsync(name, conns, token, revision);
         return result.Match<Results<FileStreamHttpResult, NotFound, StatusCodeHttpResult>>(
             os => ContentAssetOperations.StreamBlob(ctx, os.Blob, os.Stream),
             failure => failure switch
@@ -159,9 +163,9 @@ internal sealed class RoutingImpl(
             return Results.Forbid();
         auth.RequireUid();
         await using var stream = upload.OpenReadStream();
-        var result = await DoSubmitStaticCreationAsync(upload.FileName,
+        var result = await DoSubmitStaticUpsertAsync(upload.FileName,
             new ContentBlob(upload.ContentType, ":inline:", -1), stream, auth, conns, token, upload.Length);
-        return result.Match(insertedName => Results.Redirect(LinkForName(insertedName)),
+        return result.Match(inserted => Results.Redirect(LinkForName(inserted.Slug)),
             f => f.AsResult());
     }
 
@@ -201,17 +205,10 @@ internal sealed class RoutingImpl(
         if (!HasAdmin(auth))
             return Results.Forbid();
         var uid = auth.RequireUid();
-        var metadata = await repo.GetMetadataForStaticAsync(name, token);
-        if (metadata is null)
-            return Results.NotFound();
-        var cToken = metadata.Value.Item2;
         return await ManageCommandForms.SubmitAsync<IManageCommand.Rename>(form, IManageCommand.FormFrom.Rename,
             async renameCommand =>
             {
-                var result = await repo.RenameStaticSlugAsync(uid, name, Slug.SlugifyFilename(renameCommand.RenameTo), cToken,
-                    token);
-                if (result.Case is string renamedSlug)
-                    await InvalidateStaticCachesAsync(name, renamedSlug, token);
+                var result = await DoSubmitStaticRenameAsync(name, uid, renameCommand.RenameTo, repo, token);
                 return result.Match(resolvedSlug => Results.Redirect(LinkForName(resolvedSlug)),
                     f => f.AsResult());
             });
@@ -234,7 +231,7 @@ internal sealed class RoutingImpl(
             });
     }
 
-    private async Task<Either<Failure, string>> DoSubmitStaticCreationAsync(string filename,
+    private async Task<Either<Failure, StaticUploadResult>> DoSubmitStaticUpsertAsync(string filename,
         ContentBlob entry, Stream data, ClaimsPrincipal user, StorageConnections conns,
         CancellationToken token, long? contentLength = null)
     {
@@ -247,45 +244,55 @@ internal sealed class RoutingImpl(
         if (preparedResult.Case is Failure prepareFailure)
         {
             operation.SetResult(prepareFailure);
-            upload.SetResult(Either<Failure, string>.Left(prepareFailure));
+            upload.SetResult(Either<Failure, StaticUploadResult>.Left(prepareFailure));
             return prepareFailure;
         }
         await using var prepared = preparedResult.Match(x => x, _ => throw new InvalidOperationException());
         var uploadData = prepared.Stream;
-            var dataLength = prepared.Length;
-            upload.SetContentLength(dataLength);
-            entry = entry with { Size = dataLength };
-            filename = Slug.SlugifyFilename(filename);
-            var locResult = await ContentAssetOperations.SaveBlobAsync(resolver, conns, _staticInstanceLabel,
-                entry, uploadData, token);
-            switch (locResult.Case)
-            {
-                case Failure f:
-                    operation.SetResult(f);
-                    upload.SetResult(Either<Failure, string>.Left(f));
-                    return f;
-                case string loc:
-                    entry = entry with { ContentLocation = loc };
-                    break;
-            }
+        var dataLength = prepared.Length;
+        upload.SetContentLength(dataLength);
+        entry = entry with { Size = dataLength };
+        var slug = Slug.SlugifyFilename(filename);
+        var locResult = await ContentAssetOperations.SaveBlobAsync(resolver, conns, _staticInstanceLabel,
+            entry, uploadData, token);
+        switch (locResult.Case)
+        {
+            case Failure f:
+                operation.SetResult(f);
+                upload.SetResult(Either<Failure, StaticUploadResult>.Left(f));
+                return f;
+            case string loc:
+                entry = entry with { ContentLocation = loc };
+                break;
+        }
 
-            var insertStatus = await repo.CreateNewStaticAsync(uid, filename, entry, token);
-            switch (insertStatus.Case)
-            {
-                case InsertResult inserted:
-                    await InvalidateStaticCachesAsync(inserted.InsertedName, null, token);
-                    operation.SetResult("success");
-                    upload.SetResult(Either<Failure, string>.Right(inserted.InsertedName));
-                    return inserted.InsertedName;
-                case Failure f:
-                    await ContentAssetOperations.CompensateDeleteBlobAsync(resolver, conns,
-                        entry.ContentLocation, null, token);
-                    operation.SetResult(f);
-                    upload.SetResult(Either<Failure, string>.Left(f));
-                    return f;
-                default:
-                    throw new InvalidOperationException("unexpected insert result");
-            }
+        var upsertStatus = await repo.UpsertStaticAsync(uid, slug, entry, token);
+        switch (upsertStatus.Case)
+        {
+            case StaticUploadResult result:
+                await InvalidateStaticCachesAsync(result.Slug, null, token);
+                operation.SetResult("success");
+                upload.SetResult(Either<Failure, StaticUploadResult>.Right(result));
+                return result;
+            case Failure f:
+                await ContentAssetOperations.CompensateDeleteBlobAsync(resolver, conns,
+                    entry.ContentLocation, null, token);
+                operation.SetResult(f);
+                upload.SetResult(Either<Failure, StaticUploadResult>.Left(f));
+                return f;
+            default:
+                throw new InvalidOperationException("unexpected upsert result");
+        }
+    }
+
+    private async Task<Either<Failure, string>> DoSubmitStaticRenameAsync(string name, Guid uid, string newName,
+        AppDbContext repo, CancellationToken token)
+    {
+        using var operation = ContentOperation.Start(metrics, "static", "rename");
+        var result = await repo.RenameStaticSlugAsync(uid, name, Slug.SlugifyFilename(newName), token);
+        if (result.Case is string renamedSlug)
+            await InvalidateStaticCachesAsync(name, renamedSlug, token);
+        return operation.Track(result);
     }
 
     private async Task<Option<Failure>> DoSubmitStaticEditForNameAsync(string name, ClaimsPrincipal user,
