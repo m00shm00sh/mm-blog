@@ -162,6 +162,29 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         Assert.Null(node.SelectSingleNode("//div[.='Unlisted: Yes']"));
     }
 
+    [Fact]
+    public async Task TestSignup_ThenMediaListing_LinksToCreateMedia()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, session) = await _nextSignedUpUserAsync();
+
+        var response = await _client.GetWithOptionsAsync("/media",
+            new GetOptions { Cookie = session }, token: token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var doc = Loaders.LoadHtml(await response.Content.ReadAsStringAsync(token));
+
+        var uploadLink = doc.DocumentNode.SelectSingleNode(
+            "//article//a[normalize-space(.)='Upload new']");
+        Assert.NotNull(uploadLink);
+        Assert.Equal("/media/-new", uploadLink.GetAttributeValue("href", ""));
+        Assert.NotNull(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/media']"));
+        Assert.Null(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/media/-list']"));
+
+        response = await _client.GetWithOptionsAsync(uploadLink.GetAttributeValue("href", ""),
+            new GetOptions { Cookie = session }, token: token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [InlineData(false, HttpStatusCode.NotModified)]
     [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]

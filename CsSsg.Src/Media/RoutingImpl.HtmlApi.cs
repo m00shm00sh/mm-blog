@@ -50,7 +50,7 @@ internal partial class RoutingImpl
                                     e.RevisionCount,
                                     ManageLinkForName(e.Slug).TakeIf(_ => e.AccessLevel.IsWrite)
                                 )),
-                            ToNewPage: MEDIA_PREFIX);
+                            ToNewPage: MEDIA_PREFIX + NEW_SLUG);
 
                         return TypedResults.RazorSlice<MediaListingView, MediaListing>(listingViewModel);
                     }
@@ -250,7 +250,7 @@ internal partial class RoutingImpl
     }
 
     private static PostLayout _makeHeader()
-        => ContentPageHelpers.MakeHeader(MEDIA_PREFIX + LIST_SUFFIX);
+        => ContentPageHelpers.MakeHeader(MEDIA_PREFIX);
 }
 
 file static class RoutingExtensionsHtmlHelpers

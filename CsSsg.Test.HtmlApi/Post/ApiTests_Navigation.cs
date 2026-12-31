@@ -47,8 +47,8 @@ public partial class ApiTests
         Assert.All(docs, doc =>
         {
             Assert.NotNull(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/blog/-new']"));
-            Assert.NotNull(doc.DocumentNode.SelectSingleNode(
-                "//nav//form[starts-with(@action, '/media')]"));
+            Assert.NotNull(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/media']"));
+            Assert.Null(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/media/-list']"));
             Assert.NotNull(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/user']"));
             Assert.Null(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/auth/login']"));
         });
@@ -60,7 +60,7 @@ public partial class ApiTests
         Assert.NotNull(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/blog']"));
         Assert.NotNull(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/auth/login']"));
         Assert.Null(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/blog/-new']"));
-        Assert.Null(doc.DocumentNode.SelectSingleNode("//nav//form[starts-with(@action, '/media')]"));
+        Assert.Null(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/media']"));
         Assert.Null(doc.DocumentNode.SelectSingleNode("//nav//form[@action='/user']"));
     }
 

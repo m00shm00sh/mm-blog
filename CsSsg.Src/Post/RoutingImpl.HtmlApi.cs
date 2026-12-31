@@ -362,9 +362,7 @@ internal partial class RoutingImpl
     private static PostLayout _makeHeader(bool isLoggedIn)
         => new PostLayout(
             NewPostLink: isLoggedIn ? LinkForName(NEW_SLUG[1..]) : null,
-            MediaHomeLink: isLoggedIn
-                ? Media.RoutingConstants.MEDIA_PREFIX + Media.RoutingConstants.LIST_SUFFIX
-                : null,
+            MediaHomeLink: isLoggedIn ? Media.RoutingConstants.MEDIA_PREFIX : null,
             UserLink: isLoggedIn
                 ? User.RoutingConstants.USER_PREFIX
                 : User.RoutingConstants.LOGIN_ENDPOINT
