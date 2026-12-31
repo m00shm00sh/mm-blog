@@ -16,6 +16,7 @@
 - Provision a user from the command line: see [Admin CLI user provisioning](#admin-cli-user-provisioning)
   and [docs/admin-cli.md](docs/admin-cli.md)
 - Bulk-upload static files from the command line: see [docs/static-loader.md](docs/static-loader.md)
+- Load media and blog content from directories: see [docs/console-loader.md](docs/console-loader.md)
 - API-key management (HTML API): see [docs/api-keys-html.md](docs/api-keys-html.md)
 
 ## Admin CLI user provisioning:
