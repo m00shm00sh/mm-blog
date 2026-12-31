@@ -25,13 +25,8 @@ internal static class Config
     {
         var c = CliConfiguration.LoadToml(configFilePath);
         var parsed = c.Get<ParsedConfig>();
-        if (string.IsNullOrWhiteSpace(parsed.Login.ApiKey))
-        {
-            throw new InvalidOperationException(
-                "console-loader.toml: [Login] apikey is required and must be non-empty");
-        }
-
-        parsed = parsed with { Login = new Login(parsed.Login.ApiKey.Trim()) };
+        var apiKey = c["Login:apikey"]?.Trim() ?? string.Empty;
+        parsed = parsed with { Login = new Login(apiKey) };
         var factory = CliConfiguration.CreateLoggerFactory(c);
         return (parsed, factory);
     }
