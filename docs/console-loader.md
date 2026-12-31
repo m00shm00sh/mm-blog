@@ -27,8 +27,9 @@ filter = "end:.md"
 type = "content"
 ```
 
-`filter` accepts one or more colon-separated `(start|end):<str>` constraints, for example
-`start:post-:end:.md`; all constraints in a block must match. Omitting `filter` matches all files.
+`filter` accepts either a single `(start|end):<str>` constraint or an array of constraints, for example
+`filter = ["start:post-", "end:.md"]`; all constraints in the array must match. Omitting `filter` matches all
+files.
 
 ## Usage
 

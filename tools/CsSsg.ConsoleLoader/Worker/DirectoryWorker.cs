@@ -2,27 +2,41 @@ using Microsoft.Extensions.FileProviders;
 
 namespace CsSsg.ConsoleLoader.Worker;
 
-internal sealed class DirectoryWorker(string? nameFilter) : IDisposable
+internal sealed class DirectoryWorker(IReadOnlyList<string>? nameFilters) : IDisposable
 {
-    private readonly Func<string, bool> _nameFilter = _constructNameFilter(nameFilter);
+    private readonly Func<string, bool> _nameFilter = CreateNameFilter(nameFilters);
     private readonly PhysicalFileProvider _currentDirFileProvider =
         new(Directory.GetCurrentDirectory());
 
-    private static Func<string, bool> _constructNameFilter(string? nameFilter)
+    internal static Func<string, bool> CreateNameFilter(IEnumerable<string>? nameFilters)
     {
-        if (string.IsNullOrWhiteSpace(nameFilter))
+        if (nameFilters is null)
             return _ => true;
-        var components = nameFilter.Split(':', 2);
-        if (components.Length != 2)
-            throw new ArgumentException($"invalid filter: {nameFilter}");
-        var where = components[0];
-        var what = components[1];
-        return where switch
+
+        var filters = nameFilters.ToList();
+        if (filters.Count == 0)
+            return _ => true;
+
+        var predicates = new List<Func<string, bool>>();
+        foreach (var nameFilter in filters)
         {
-            "start" => s => s.StartsWith(what),
-            "end" => s => s.EndsWith(what),
-            _ => throw new ArgumentException($"invalid filter: {where}")
-        };
+            if (string.IsNullOrWhiteSpace(nameFilter))
+                throw new ArgumentException("invalid filter: empty");
+            var components = nameFilter.Split(':', 2);
+            if (components.Length != 2)
+                throw new ArgumentException($"invalid filter: {nameFilter}");
+            var where = components[0];
+            var what = components[1];
+            Func<string, bool> predicate = where switch
+            {
+                "start" => s => s.StartsWith(what, StringComparison.Ordinal),
+                "end" => s => s.EndsWith(what, StringComparison.Ordinal),
+                _ => throw new ArgumentException($"invalid filter: {where}")
+            };
+            predicates.Add(predicate);
+        }
+
+        return name => predicates.All(predicate => predicate(name));
     }
 
     public async Task<List<(string File, DateTime LastWriteUtc)>> EnumerateFilesAsync(string path,
