@@ -11,7 +11,6 @@ namespace CsSsg.Src.Media;
 internal static class RoutingConstants
 {
     internal const string MEDIA_PREFIX = "/media";
-    internal const string LIST_SUFFIX = "/-list";
 
     [StringSyntax("Route")] internal const string NAME_SLUG = ContentRoutePatterns.NAME_SLUG;
 
