@@ -6,6 +6,7 @@ riderModule.iml
 **/appsettings.json
 **/appsettings.Development.json
 console-loader.toml
+static-loader.toml
 **/TestResults/**
 /artifacts/
 /garage.toml

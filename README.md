@@ -15,6 +15,7 @@
 - Admin user list (HTML API): see [docs/user-admin.md](docs/user-admin.md)
 - Provision a user from the command line: see [Admin CLI user provisioning](#admin-cli-user-provisioning)
   and [docs/admin-cli.md](docs/admin-cli.md)
+- Bulk-upload static files from the command line: see [docs/static-loader.md](docs/static-loader.md)
 - API-key management (HTML API): see [docs/api-keys-html.md](docs/api-keys-html.md)
 
 ## Admin CLI user provisioning:
@@ -191,5 +192,6 @@
 ## Projects:
 - CsSsg.Src: app code
 - CsSsg.AdminCli: command-line user provisioning tool
+- CsSsg.StaticLoader: command-line bulk static asset uploader
 - CsSsg.Test: unit(ish) tests
 - CsSsg.ConsoleLoader: a console loader

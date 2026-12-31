@@ -79,4 +79,5 @@ concurrent existence changes, not normal replacement uploads.
 The API reuses the existing S3 static instance/prefix, upload size limits (`special:big-upload`), download
 streaming, upload metrics, `inflight_blobs` journal, and revision bookkeeping. Static-specific API-key permits are
 `static-uploads`, `static-writes`, `view-static`, `view-static-objects`, and `view-static-history`; they are
-available through the existing JSON and HTML API-key management routes without a schema migration.
+available through the existing JSON and HTML API-key management routes without a schema migration. See
+[`docs/static-loader.md`](../../docs/static-loader.md) for the command-line bulk static uploader.

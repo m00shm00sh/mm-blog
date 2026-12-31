@@ -48,6 +48,7 @@
     <ItemGroup>
       <ProjectReference Include="..\CsSsg.Src\CsSsg.Src.csproj" />
       <ProjectReference Include="..\CsSsg.ConsoleLoader\CsSsg.ConsoleLoader.csproj" Aliases="Loader" />
+      <ProjectReference Include="..\CsSsg.StaticLoader\CsSsg.StaticLoader.csproj" Aliases="StaticLoader" />
     </ItemGroup>
     
     <ItemGroup>
