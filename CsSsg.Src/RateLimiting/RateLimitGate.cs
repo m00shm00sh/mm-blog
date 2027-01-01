@@ -317,18 +317,3 @@ internal sealed class RateLimitLease : IDisposable
         }
     }
 }
-
-internal static class RateLimitLeaseExtensions
-{
-    extension(RateLimitLease lease)
-    {
-        internal RateLimitLease Consume(int count)
-        {
-            for (var i = 0; i < count && lease.TryConsume(); i++)
-            {
-            }
-
-            return lease;
-        }
-    }
-}
