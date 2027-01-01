@@ -302,6 +302,28 @@ internal static class RepositoryExtensions
             return newSlug;
         }
 
+        public async Task<Option<Failure>> PruneStaticRevisionsAsync(string slug, ConcurrencyToken cToken,
+            CancellationToken token)
+        {
+            using var operation = RepositoryOperation.Start("repo.static.prune", "delete");
+            var result = await SharedContentPrune.PruneContentRevisionsAsync<StaticAsset, StaticRevision>(
+                ctx, ctx.StaticAssets, slug, cToken,
+                async (assetId, latestRevisionId, ct) =>
+                {
+                    var locations = await ctx.StaticRevisions.AsNoTracking()
+                        .Where(r => r.AssetId == assetId && r.Id != latestRevisionId)
+                        .Select(r => r.Location)
+                        .ToListAsync(ct);
+                    await ctx.StaticRevisions
+                        .Where(r => r.AssetId == assetId && r.Id != latestRevisionId)
+                        .ExecuteDeleteAsync(ct);
+                    await ctx.RegisterInflightDeletesAsync(locations, ct);
+                    ctx.ChangeTracker.Clear();
+                }, token);
+            operation.SetResult(result);
+            return result;
+        }
+
         public async Task<Either<Failure, IEnumerable<string>>> DeleteStaticAsync(string slug,
             ConcurrencyToken cToken, Func<IEnumerable<string>, Option<Failure>> preflight, CancellationToken token)
         {

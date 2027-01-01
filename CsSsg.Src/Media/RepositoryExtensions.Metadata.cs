@@ -10,6 +10,7 @@ using CsSsg.Src.Db;
 using CsSsg.Src.Filters;
 using CsSsg.Src.Observability;
 using CsSsg.Src.Post;
+using CsSsg.Src.Storage;
 using static CsSsg.Src.Media.RepositorySupport;
 using static CsSsg.Src.Post.IManageCommand;
 using static CsSsg.Src.Post.RepositorySupport;
@@ -326,6 +327,39 @@ internal static partial class RepositoryExtensions
         public Task<Either<Failure, Guid>> UpdateMediaAuthorAsync(Guid userId, string slug,
             string newUserEmail, ConcurrencyToken cToken, CancellationToken token)
             => ctx.DoUpdateAuthorAsync(ctx.Media, userId, slug, newUserEmail, cToken, token);
+
+        /// <summary>
+        ///     Prunes all non-latest content revisions and tag history for a media entry. Deleted blob locations
+        ///     are recorded in the in-flight delete journal for storage garbage collection.
+        /// </summary>
+        /// <param name="slug">slug of media to prune</param>
+        /// <param name="cToken">concurrent change detection token</param>
+        /// <param name="token">async cancellation token</param>
+        /// <returns>a <see cref="Failure"/>, if any occurred, otherwise <c>None</c></returns>
+        public async Task<Option<Failure>> PruneMediaRevisionsAsync(string slug, ConcurrencyToken cToken,
+            CancellationToken token)
+        {
+            using var operation = RepositoryOperation.Start("repo.media.prune", "delete");
+            var result = await SharedContentPrune.PruneContentRevisionsAsync<Medium, MediaRevision>(
+                ctx, ctx.Media, slug, cToken,
+                async (mediaId, latestRevisionId, ct) =>
+                {
+                    var locations = await ctx.MediaRevisions.AsNoTracking()
+                        .Where(r => r.MediaId == mediaId && r.Id != latestRevisionId)
+                        .Select(r => r.Location)
+                        .ToListAsync(ct);
+                    await ctx.MediaRevisions
+                        .Where(r => r.MediaId == mediaId && r.Id != latestRevisionId)
+                        .ExecuteDeleteAsync(ct);
+                    await ctx.MediaTagHistories
+                        .Where(h => h.MediaId == mediaId)
+                        .ExecuteDeleteAsync(ct);
+                    await ctx.RegisterInflightDeletesAsync(locations, ct);
+                    ctx.ChangeTracker.Clear();
+                }, token);
+            operation.SetResult(result);
+            return result;
+        }
 
         /// <summary>
         ///     Deletes a media entry by slug.
