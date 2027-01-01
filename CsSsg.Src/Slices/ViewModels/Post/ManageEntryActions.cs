@@ -16,5 +16,6 @@ internal static class ManageEntryActions
             RenameActionLink: actionLink(ContentRouteSuffixes.SubmitRenameSuffix),
             PermissionsActionLink: actionLink(tagsSuffix),
             AuthorActionLink: actionLink(ContentRouteSuffixes.SubmitAuthorSuffix),
-            DeleteActionLink: actionLink(ContentRouteSuffixes.SubmitDeleteSuffix));
+            DeleteActionLink: actionLink(ContentRouteSuffixes.SubmitDeleteSuffix),
+            PruneActionLink: actionLink(ContentRouteSuffixes.PruneSuffix));
 }

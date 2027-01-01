@@ -83,6 +83,10 @@ internal sealed partial class RoutingImpl(
         app.MapPost(STATIC_PREFIX + NAME_SLUG + SUBMIT_DELETE_SUFFIX, SubmitDeleteForNameAsync)
             .UseCookieAuthentication()
             .RequireRateLimiting(RateLimitBuckets.StaticWrites);
+
+        app.MapPost(STATIC_PREFIX + NAME_SLUG + SUBMIT_PRUNE_SUFFIX, SubmitPruneForNameAsync)
+            .UseCookieAuthentication()
+            .RequireRateLimiting(RateLimitBuckets.StaticWrites);
     }
 
     private static bool HasAdmin(ClaimsPrincipal auth)
@@ -195,7 +199,8 @@ internal sealed partial class RoutingImpl(
         var (entry, _) = metadata.Value;
         var aft = af.GetAndStoreTokens(ctx);
         var view = new StaticManageEntry(MakeHeader(), name, entry.ContentType, entry.Size, entry.Revisions,
-            aft, LinkForName(name) + SUBMIT_RENAME_SUFFIX, LinkForName(name) + SUBMIT_DELETE_SUFFIX);
+            aft, LinkForName(name) + SUBMIT_RENAME_SUFFIX, LinkForName(name) + SUBMIT_DELETE_SUFFIX,
+            LinkForName(name) + SUBMIT_PRUNE_SUFFIX);
         return TypedResults.RazorSlice<StaticManageView, StaticManageEntry>(view);
     }
 
@@ -229,6 +234,35 @@ internal sealed partial class RoutingImpl(
                 var result = await DoDeleteStaticAsync(name, cToken, conns, token);
                 return result.Match(f => f.AsResult(), () => Results.Redirect(STATIC_PREFIX));
             });
+    }
+
+    private async Task<IResult> SubmitPruneForNameAsync(string name, IFormCollection form,
+        ClaimsPrincipal auth, StorageConnections conns, IAntiforgery aft, CancellationToken token)
+    {
+        if (!HasAdmin(auth))
+            return Results.Forbid();
+        var metadata = await conns.DbContext.GetMetadataForStaticAsync(name, token);
+        if (metadata is null)
+            return Results.NotFound();
+        var cToken = metadata.Value.Item2;
+        return await ManageCommandForms.SubmitAsync<IManageCommand.PruneRevisions>(
+            form, IManageCommand.FormFrom.Prune, async _ =>
+            {
+                var result = await DoPruneStaticRevisionsAsync(name, cToken, conns, token);
+                return result.Match(f => f.AsResult(),
+                    () => Results.Redirect(LinkForName(name) + MANAGE_SUFFIX));
+            });
+    }
+
+    private async Task<Option<Failure>> DoPruneStaticRevisionsAsync(string name, ConcurrencyToken cToken,
+        StorageConnections conns, CancellationToken token)
+    {
+        using var operation = ContentOperation.Start(metrics, "static", "prune");
+        var result = await conns.DbContext.PruneStaticRevisionsAsync(name, cToken, token);
+        operation.SetResult(result);
+        if (result.IsNone)
+            await InvalidateStaticCachesAsync(name, null, token);
+        return result;
     }
 
     private async Task<Either<Failure, StaticUploadResult>> DoSubmitStaticUpsertAsync(string filename,

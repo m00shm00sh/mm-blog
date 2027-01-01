@@ -495,6 +495,34 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
         return operation.Track(Option<Failure>.None);
     }
 
+    /// <summary>
+    /// Prunes non-latest revisions and history for a medium.
+    /// </summary>
+    /// <param name="name">slug name</param>
+    /// <param name="isPublic">true if the medium has anonymous read/listable permissions</param>
+    /// <param name="uid">actor id</param>
+    /// <param name="cToken">concurrent change detection token</param>
+    /// <param name="repo">request's database context</param>
+    /// <param name="token">async cancellation token</param>
+    /// <returns>a <see cref="Failure"/>, if any occurred, otherwise <c>None</c></returns>
+    public async Task<Option<Failure>> DoPruneMediaRevisionsAsync(string name, bool isPublic, Guid uid,
+        ConcurrencyToken cToken, AppDbContext repo, CancellationToken token)
+    {
+        using var operation = ContentOperation.Start(_metrics, "media", "prune");
+        ContentRoutingLogging.LogSubmitManage_ExecutePruneForSlug(_logger, name, uid);
+        var result = await repo.PruneMediaRevisionsAsync(name, cToken, token);
+        ContentRoutingLogging.LogSubmitManage_PruneResultByStatus(_logger, result);
+        if (result.IsNone)
+        {
+            ContentRoutingLogging.LogUpdaterOrManager_SlugNameInvalidateCachesByUidAndPublic(_logger,
+                "manager:prune", name, uid, isPublic);
+            await Task.WhenAll(
+                _clearCacheEntriesAsync(new InsertResult(name, false), token),
+                _cache.RemoveByTagAsync(CacheHelpers.ListingTags(uid, isPublic), token: token).AsTask());
+        }
+        return operation.Track(result);
+    }
+
     // the HtmlApi and JsonApi versions differ only in terms of output rendering and have the same logic in the middle
     // so wrap the unified path in a function
     private Func<ClaimsPrincipal, AppDbContext, CancellationToken, int, string?, string[],

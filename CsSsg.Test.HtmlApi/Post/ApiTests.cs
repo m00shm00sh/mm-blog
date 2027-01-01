@@ -1305,6 +1305,68 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task TestCreatePost_ThenPruneRevisions()
+    {
+        var (_, session) = await _nextSignedUpUserAsync();
+        var response = await _client.PostProtectedFormAsync(
+            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, string>
+            {
+                ["title"] = $"Hello {_nextPostId}",
+                ["contents"] = "# World"
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var slug = response.Headers.Location?.OriginalString?.SlugName();
+        Assert.NotNull(slug);
+        var newTitle = $"Goodbye {_nextPostId}";
+        response = await _client.PostProtectedFormAsync(
+            $"/blog/{slug}/edit", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, string>
+            {
+                ["title"] = newTitle,
+                ["contents"] = "# Universe"
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+
+        var manage = await _client.GetWithOptionsAsync($"/blog/{slug}/manage",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, manage.StatusCode);
+        Assert.Contains("name=\"cb_prune\"", await manage.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken));
+        var oldRevision = await _client.GetWithOptionsAsync($"/blog/{slug}?revision=1",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        oldRevision.EnsureSuccessStatusCode();
+
+        response = await _client.PostProtectedFormAsync(
+            $"/blog/{slug}/manage", "value=Confirm prune".AsFormSubmitSelector(),
+            new Dictionary<string, string>(), session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("prune confirmation", await response.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken));
+
+        response = await _client.PostProtectedFormAsync(
+            $"/blog/{slug}/manage", "value=Confirm prune".AsFormSubmitSelector(),
+            new Dictionary<string, string> { ["cb_prune"] = "on" }, session,
+            token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+
+        oldRevision = await _client.GetWithOptionsAsync($"/blog/{slug}?revision=1",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, oldRevision.StatusCode);
+        var latest = await _client.GetWithOptionsAsync($"/blog/{slug}",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        latest.EnsureSuccessStatusCode();
+        await using var db = _dbFixture.CreateContext();
+        var remaining = await db.PostRevisions
+            .Where(r => r.Post.Slug == slug)
+            .Select(r => new { r.RevisionNumber, r.DisplayTitle })
+            .ToListAsync(TestContext.Current.CancellationToken);
+        var revision = Assert.Single(remaining);
+        Assert.Equal(2, revision.RevisionNumber);
+        Assert.Equal(newTitle, revision.DisplayTitle);
+    }
+
     #endregion
     
     #region Mixed revision types

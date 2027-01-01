@@ -844,6 +844,40 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task TestCreatePost_ThenPruneRevisions()
+    {
+        var (_, token) = await _nextSignedUpUserAsync();
+        var create = await _client.ApiPostJsonWithBearerAsync("/blog", token,
+            new Contents($"Hello {_nextPostId}", "# World"), token: TestContext.Current.CancellationToken);
+        create.EnsureSuccessStatusCode();
+        var slug = await create.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
+        Assert.NotNull(slug);
+        var update = await _client.ApiPutJsonWithBearerAsync($"/blog/{slug}", token,
+            new Contents($"Goodbye {_nextPostId}", "# Universe"), token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+        var oldRevision = await _client.ApiGetWithOptionsAsync($"/blog/{slug}?revision=1",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        oldRevision.EnsureSuccessStatusCode();
+
+        var unauth = await _client.ApiPostEmptyWithBearerAsync($"/blog/{slug}/prune", "",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+        var prune = await _client.ApiPostEmptyWithBearerAsync($"/blog/{slug}/prune", token,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, prune.StatusCode);
+        oldRevision = await _client.ApiGetWithOptionsAsync($"/blog/{slug}?revision=1",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, oldRevision.StatusCode);
+        var latest = await _client.ApiGetWithOptionsAsync($"/blog/{slug}",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        latest.EnsureSuccessStatusCode();
+        var repeated = await _client.ApiPostEmptyWithBearerAsync($"/blog/{slug}/prune", token,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
+    }
+
     #endregion
 
     #region Mixed revision types

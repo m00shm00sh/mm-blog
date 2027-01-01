@@ -1272,6 +1272,73 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
 
     #endregion
     
+    [Fact]
+    public async Task TestCreateMedia_ThenPruneRevisions()
+    {
+        var (_, session) = await _nextSignedUpUserAsync();
+        await using var stream = new RepeatingByteStream(1, 1);
+        var name = $"smiley{_nextFileId}.a";
+        var response = await _client.PostProtectedMultipartFormAsync(
+            "/media/-new", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, IMultipartEntry>
+            {
+                ["upload"] = new MultipartFile(name, new TestMedia("a/a", stream))
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var slug = response.Headers.Location?.OriginalString?.SlugName();
+        Assert.NotNull(slug);
+        await using var stream2 = new RepeatingByteStream(2, 2);
+        response = await _client.PostProtectedMultipartFormAsync(
+            $"/media/{slug}/edit", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, IMultipartEntry>
+            {
+                ["upload"] = new MultipartFile(name, new TestMedia("a/a", stream2))
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+
+        var manage = await _client.GetWithOptionsAsync($"/media/{slug}/manage",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, manage.StatusCode);
+        Assert.Contains("name=\"cb_prune\"", await manage.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken));
+        var oldRevision = await _client.GetWithOptionsAsync($"/media/{slug}?revision=1",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        oldRevision.EnsureSuccessStatusCode();
+
+        response = await _client.PostProtectedFormAsync(
+            $"/media/{slug}/manage", "value=Confirm prune".AsFormSubmitSelector(),
+            new Dictionary<string, string>(), session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("prune confirmation", await response.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken));
+
+        response = await _client.PostProtectedFormAsync(
+            $"/media/{slug}/manage", "value=Confirm prune".AsFormSubmitSelector(),
+            new Dictionary<string, string> { ["cb_prune"] = "on" }, session,
+            token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+
+        oldRevision = await _client.GetWithOptionsAsync($"/media/{slug}?revision=1",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, oldRevision.StatusCode);
+        var latest = await _client.GetWithOptionsAsync($"/media/{slug}",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        latest.EnsureSuccessStatusCode();
+
+        await using var db = _dbFixture.CreateContext();
+        var revisions = await db.MediaRevisions
+            .Where(r => r.Media.Slug == slug)
+            .Select(r => new { r.Location, r.RevisionNumber })
+            .ToListAsync(TestContext.Current.CancellationToken);
+        var kept = Assert.Single(revisions);
+        Assert.Equal(2, kept.RevisionNumber);
+        var journal = await db.InflightBlobs.AsNoTracking()
+            .Where(b => b.Location != kept.Location)
+            .Select(b => new { b.Location, b.State })
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(journal, b => b.State == CsSsg.Src.Db.InflightBlobState.PendingDelete);
+    }
+
     #region Mixed revision types
 
     [MemberData(nameof(LibApiTests.RevisionSequencePermutations), MemberType = typeof(LibApiTests))]

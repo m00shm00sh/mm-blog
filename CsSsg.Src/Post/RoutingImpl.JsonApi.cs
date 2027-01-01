@@ -99,6 +99,15 @@ internal partial class RoutingImpl
                 .AnnotateProducesFailure()
                 .Produces(StatusCodes.Status401Unauthorized);
 
+            apiGroup.MapPost(BLOG_PREFIX + NAME_SLUG + PRUNE_SUFFIX, PruneBlogEntryRevisionsAsync)
+                .UseApiKeyOrJwtAuthentication()
+                .RequireRateLimiting(RateLimitBuckets.PostMetadataWrites)
+                .AddContentAccessPermissionsFilter()
+                .AddWriteMetadataPermissionsFilter()
+                .Produces(StatusCodes.Status204NoContent)
+                .AnnotateProducesFailure()
+                .Produces(StatusCodes.Status401Unauthorized);
+
             AddBlogSearchJsonRoute(apiGroup);
             AddBlogBulkRoutes(apiGroup);
         }
@@ -170,6 +179,15 @@ internal partial class RoutingImpl
             (uid, cToken) => DoSubmitSetAuthorForNameAsync(name, uid, isPublic, authorCommand, cToken, repo, token));
     }
     
+    private Task<IResult> PruneBlogEntryRevisionsAsync(
+        string name, ClaimsPrincipal auth, HttpContext ctx, AppDbContext repo,
+        CancellationToken token)
+    {
+        var isPublic = ctx.TryGetTags()?.Contains(RepositoryConstants.TAG_PUBLIC) ?? false;
+        return ManageCommandResults.ExecuteNoContentAsync(auth, ctx,
+            (uid, cToken) => DoPruneBlogEntryAsync(name, isPublic, uid, cToken, repo, token));
+    }
+
     private Task<IResult> DeleteBlogEntryAsync(
         string name, ClaimsPrincipal auth, HttpContext ctx, AppDbContext repo,
         CancellationToken token)

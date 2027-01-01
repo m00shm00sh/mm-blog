@@ -74,6 +74,13 @@ internal sealed partial class RoutingImpl
             .AnnotateProducesFailure(noHandler: true)
             .Produces(StatusCodes.Status401Unauthorized);
 
+        apiGroup.MapPost(STATIC_PREFIX + NAME_SLUG + PRUNE_SUFFIX, PruneStaticEntryAsync)
+            .UseApiKeyOrJwtAuthentication()
+            .RequireRateLimiting(RateLimitBuckets.StaticWrites)
+            .Produces(StatusCodes.Status204NoContent)
+            .AnnotateProducesFailure()
+            .Produces(StatusCodes.Status401Unauthorized);
+
         AddStaticBulkRoutes(apiGroup);
     }
 
@@ -143,6 +150,18 @@ internal sealed partial class RoutingImpl
         var uid = auth.RequireUid();
         var result = await DoSubmitStaticRenameAsync(name, uid, renameCommand.RenameTo, repo, token);
         return result.Match<IResult>(slug => Results.Ok(new { slug }), FailureExtensions.AsResult);
+    }
+
+    private async Task<IResult> PruneStaticEntryAsync(string name, ClaimsPrincipal auth,
+        StorageConnections conns, CancellationToken token)
+    {
+        if (!HasAdmin(auth))
+            return Results.Forbid();
+        var metadata = await conns.DbContext.GetMetadataForStaticAsync(name, token);
+        if (metadata is null)
+            return Results.NotFound();
+        var result = await DoPruneStaticRevisionsAsync(name, metadata.Value.Item2, conns, token);
+        return result.Match(FailureExtensions.AsResult, Results.NoContent);
     }
 
     private async Task<IResult> DeleteStaticEntryAsync(string name, ClaimsPrincipal auth,

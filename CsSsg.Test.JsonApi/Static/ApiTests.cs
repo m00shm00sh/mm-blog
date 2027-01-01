@@ -459,4 +459,36 @@ public class ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFix
             TestContext.Current.CancellationToken);
         Assert.Equal(StatusCodes.Status400BadRequest, Assert.Single(listResult!.Results).Status);
     }
+
+    [Fact]
+    public async Task TestStatic_PruneRevisions()
+    {
+        var (_, bearer) = await SignupAsync(adminContent: true);
+        var filename = $"prune-{Guid.NewGuid():N}.css";
+        var create = await _client.ApiPostFileWithBearerAsync("/static", bearer, filename,
+            new TestMedia("text/css", new MemoryStream([.. "old"u8])),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var uploaded = await create.ReadAsJsonAsync<StaticUploadResult>(TestContext.Current.CancellationToken);
+        Assert.NotNull(uploaded);
+        var slug = uploaded.Slug;
+        var update = await _client.ApiPutFileWithBearerAsync($"/static/{slug}", bearer,
+            new TestMedia("text/css", new MemoryStream([.. "new"u8])),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+        var oldRevision = await _client.GetAsync($"/api/v1/static/{slug}?revision=1",
+            TestContext.Current.CancellationToken);
+        oldRevision.EnsureSuccessStatusCode();
+
+        var prune = await _client.ApiPostEmptyWithBearerAsync($"/static/{slug}/prune", bearer,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, prune.StatusCode);
+        oldRevision = await _client.GetAsync($"/api/v1/static/{slug}?revision=1",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, oldRevision.StatusCode);
+        var latest = await _client.GetAsync($"/api/v1/static/{slug}",
+            TestContext.Current.CancellationToken);
+        latest.EnsureSuccessStatusCode();
+    }
+
 }

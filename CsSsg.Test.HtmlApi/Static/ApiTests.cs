@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging;
 
@@ -254,6 +255,66 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
                 ["cb_delete"] = "on"
             }, adminSession, token: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, missingDelete.StatusCode);
+    }
+
+    [Fact]
+    public async Task TestStatic_PruneRevisions()
+    {
+        var (_, session) = await _signupAdminAsync();
+        await using var stream = new RepeatingByteStream(65, 2);
+        var uploadResponse = await _client.PostProtectedMultipartFormAsync(
+            "/static/-new", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, IMultipartEntry>
+            {
+                ["upload"] = new MultipartFile("prune.css", new TestMedia("text/css", stream))
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, uploadResponse.StatusCode);
+        await using var replacement = new RepeatingByteStream(66, 2);
+        var editResponse = await _client.PostProtectedMultipartFormAsync(
+            "/static/prune.css/edit", "name=submitButton".AsFormSubmitSelector(),
+            new Dictionary<string, IMultipartEntry>
+            {
+                ["upload"] = new MultipartFile("prune.css", new TestMedia("text/css", replacement))
+            }, session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, editResponse.StatusCode);
+
+        var manage = await _client.GetWithOptionsAsync("/static/prune.css/manage",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, manage.StatusCode);
+        Assert.Contains("name=\"cb_prune\"", await manage.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken));
+        var oldRevision = await _client.GetAsync("/static/prune.css?revision=1",
+            TestContext.Current.CancellationToken);
+        oldRevision.EnsureSuccessStatusCode();
+
+        var missingConfirm = await _client.PostProtectedFormAsync(
+            "/static/prune.css/manage", "value=Confirm prune".AsFormSubmitSelector(),
+            new Dictionary<string, string>(), session, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, missingConfirm.StatusCode);
+        Assert.Contains("prune confirmation", await missingConfirm.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken));
+
+        var response = await _client.PostProtectedFormAsync(
+            "/static/prune.css/manage", "value=Confirm prune".AsFormSubmitSelector(),
+            new Dictionary<string, string> { ["cb_prune"] = "on" }, session,
+            token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        oldRevision = await _client.GetAsync("/static/prune.css?revision=1",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, oldRevision.StatusCode);
+        var latest = await _client.GetAsync("/static/prune.css", TestContext.Current.CancellationToken);
+        latest.EnsureSuccessStatusCode();
+        await using var db = _dbFixture.CreateContext();
+        var kept = await db.StaticRevisions.AsNoTracking()
+            .Where(r => r.Asset.Slug == "prune.css")
+            .Select(r => new { r.Location, r.RevisionNumber })
+            .SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, kept.RevisionNumber);
+        var journal = await db.InflightBlobs.AsNoTracking()
+            .Where(b => b.Location != kept.Location)
+            .Select(b => new { b.Location, b.State })
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(journal, b => b.State == CsSsg.Src.Db.InflightBlobState.PendingDelete);
     }
 
     [Fact]

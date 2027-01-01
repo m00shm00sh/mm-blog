@@ -49,4 +49,10 @@ internal static partial class ContentRoutingLogging
 
     [LoggerMessage(LogLevel.Information, "manager: slug {name}: uid={uid}: execute delete")]
     internal static partial void LogSubmitManage_ExecuteDeleteForSlug(ILogger logger, string name, Guid uid);
+
+    [LoggerMessage(LogLevel.Information, "manager: slug {name}: uid={uid}: prune revisions")]
+    internal static partial void LogSubmitManage_ExecutePruneForSlug(ILogger logger, string name, Guid uid);
+
+    [LoggerMessage(LogLevel.Debug, "prune revisions result: {status}")]
+    internal static partial void LogSubmitManage_PruneResultByStatus(ILogger logger, Option<Failure> status);
 }

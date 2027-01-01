@@ -103,6 +103,15 @@ internal partial class RoutingImpl
             .AnnotateProducesFailure(noHandler: true)
             .Produces(StatusCodes.Status401Unauthorized);
 
+        apiGroup.MapPost(MEDIA_PREFIX + NAME_SLUG + PRUNE_SUFFIX, PruneMediaRevisionsAsync)
+            .UseApiKeyOrJwtAuthentication()
+            .RequireRateLimiting(RateLimitBuckets.MediaWrites)
+            .AddContentAccessPermissionsFilter()
+            .AddWriteMetadataPermissionsFilter()
+            .Produces(StatusCodes.Status204NoContent)
+            .AnnotateProducesFailure()
+            .Produces(StatusCodes.Status401Unauthorized);
+
         AddMediaBulkRoutes(apiGroup);
     }
 
@@ -163,6 +172,15 @@ internal partial class RoutingImpl
         var isPublic = ctx.TryGetTags()?.Contains(Post.RepositoryConstants.TAG_PUBLIC) ?? false;
         return ManageCommandResults.ExecuteNoContentAsync(auth, ctx,
             (uid, cToken) => DoSubmitSetAuthorForNameAsync(name, uid, isPublic, authorCommand, cToken, repo, token));
+    }
+
+    private Task<IResult> PruneMediaRevisionsAsync(
+        string name, ClaimsPrincipal auth, HttpContext ctx, AppDbContext repo,
+        CancellationToken token)
+    {
+        var isPublic = ctx.TryGetTags()?.Contains(Post.RepositoryConstants.TAG_PUBLIC) ?? false;
+        return ManageCommandResults.ExecuteNoContentAsync(auth, ctx,
+            (uid, cToken) => DoPruneMediaRevisionsAsync(name, isPublic, uid, cToken, repo, token));
     }
 
     private Task<IResult> DeleteMediaEntryAsync(

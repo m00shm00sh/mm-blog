@@ -231,6 +231,26 @@ public class ModelsTest
     }
 
     [Fact]
+    public void VerifyManageCommand_FormParsing_ConfirmPrune()
+    {
+        var formData = new FormCollection(new Dictionary<string, StringValues>
+        {
+            ["cb_prune"] = "ON"
+        });
+        IManageCommand.FromForm(formData, IManageCommand.FormFrom.Prune)
+            .RequireSuccess<IManageCommand.PruneRevisions>();
+    }
+
+    [Fact]
+    public void VerifyManageCommand_FormParsing_InvalidPrune()
+    {
+        var formData = new FormCollection(new Dictionary<string, StringValues>());
+        var exMsg = IManageCommand.FromForm(formData, IManageCommand.FormFrom.Prune)
+            .RequireFailure();
+        Assert.Contains("prune confirmation", exMsg);
+    }
+
+    [Fact]
     public void VerifyManageCommand_FormParsing_InvalidNone()
     {
         var formData = new FormCollection(new Dictionary<string, StringValues>());
