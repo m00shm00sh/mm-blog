@@ -42,6 +42,11 @@
     }
 
     <div>
+        <h2>Usage</h2>
+        @await RenderPartialAsync(_UserUsage.Create(Model.Usage))
+    </div>
+
+    <div>
         <h2>Roles</h2>
         <div><a href="@(Model.RolesLink)">Manage roles</a></div>
         <div class="role-tokens">

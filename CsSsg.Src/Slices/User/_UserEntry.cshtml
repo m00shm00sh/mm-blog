@@ -9,6 +9,7 @@
         <div>
             Updated: @Model.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
         </div>
+        @await RenderPartialAsync(_UserUsage.Create(Model.Usage))
         <div class="role-tokens">
             @await RenderPartialAsync(_RoleTokens.Create(Model.Roles))
         </div>

@@ -188,6 +188,7 @@ internal static class RepositoryExtensions
                 .Take(limit + 1)
                 .Select(u => new
                 {
+                    u.Id,
                     u.Email,
                     u.CreatedAt,
                     u.UpdatedAt,
@@ -203,6 +204,7 @@ internal static class RepositoryExtensions
                 rows.RemoveAt(limit);
             var users = rows.Select(u => new UserEntry
             {
+                Id = u.Id,
                 Email = u.Email,
                 CreatedAt = u.CreatedAt,
                 UpdatedAt = u.UpdatedAt,

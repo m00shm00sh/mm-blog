@@ -6,6 +6,7 @@ namespace CsSsg.Src.Slices.ViewModels.User;
 /// <param name="Email">user email</param>
 /// <param name="CreatedAt">user creation timestamp</param>
 /// <param name="UpdatedAt">user last update timestamp</param>
+/// <param name="Usage">storage usage of content owned by the user</param>
 /// <param name="Roles">highlighted role tokens with filter links</param>
 /// <param name="DetailsLink">link to the existing user details page</param>
 /// <param name="RolesLink">link to the existing current-roles page</param>
@@ -14,6 +15,7 @@ public sealed record AdminUserEntry(
     string Email,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
+    CsSsg.Src.User.UserUsage Usage,
     IReadOnlyList<RoleTokenView> Roles,
     string DetailsLink,
     string RolesLink,

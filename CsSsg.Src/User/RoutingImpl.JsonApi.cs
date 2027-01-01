@@ -56,6 +56,12 @@ internal partial class RoutingImpl
             .Produces<IReadOnlyCollection<Post.TagRevision>>()
             .AnnotateProducesFailure(badRequest: false)
             .Produces(StatusCodes.Status401Unauthorized);
+        apiGroup.MapGet(USER_PREFIX + "/{name}" + USAGE_SUFFIX, GetUserUsageJsonAsync)
+            .UseJwtBearerAuthentication()
+            .RequireRateLimiting(RateLimitBuckets.OtherUserActions)
+            .Produces<UserUsage>()
+            .AnnotateProducesFailure(badRequest: false)
+            .Produces(StatusCodes.Status401Unauthorized);
         apiGroup.MapPut(USER_PREFIX + "/{name}/roles", ReplaceUserRolesActionAsync)
             .UseJwtBearerAuthentication()
             .RequireRateLimiting(RateLimitBuckets.AdminRoleActions)
@@ -71,12 +77,27 @@ internal partial class RoutingImpl
         CancellationToken token)
     {
         var result = await DoGetUserDetailsAsync(auth, dbRepo, token, _logger);
-        return result.Result switch
-        {
-            Ok<UserEntry> ok => TypedResults.Ok(ok.Value.ToDetails()),
-            ForbidHttpResult forbid => forbid,
-            _ => throw new InvalidOperationException($"unexpected result type {result.Result.GetType()}")
-        };
+        if (result.Result is not Ok<UserEntry> ok)
+            return result.Result is ForbidHttpResult forbid
+                ? forbid
+                : throw new InvalidOperationException($"unexpected result type {result.Result.GetType()}");
+        var usage = (await dbRepo.GetUsageForUsersAsync([ok.Value.Id], token))[ok.Value.Id];
+        return TypedResults.Ok(ok.Value.ToDetails(usage));
+    }
+
+    private async Task<IResult> GetUserUsageJsonAsync(string name, ClaimsPrincipal auth, AppDbContext dbRepo,
+        CancellationToken token)
+    {
+        var authUid = auth.RequireUid();
+        var isAdmin = auth.HasAdminUsersPermission();
+        var targetResult = await dbRepo.FindUserByEmailAsync(name, token);
+        if (targetResult.IsLeft)
+            return isAdmin ? Results.NotFound() : Results.Forbid();
+        var targetUid = targetResult.Match(id => id, _ => Guid.Empty);
+        if (targetUid != authUid && !isAdmin)
+            return Results.Forbid();
+        var usage = (await dbRepo.GetUsageForUsersAsync([targetUid], token))[targetUid];
+        return TypedResults.Ok(usage);
     }
 
     private Task<Results<Ok<IReadOnlyCollection<RoleAssignment>>, NotFound>> GetUserRolesJsonAsync(

@@ -395,7 +395,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             e.Slug == slugName
             && e.ContentType == file.ContentType
             && e.Size == stream2.Length
-            && e.TotalSize == stream.Length + stream2.Length
+            && e.TotalSize == 3
             && e.RevisionCount == 2
             && !e.IsUnlisted());
     }

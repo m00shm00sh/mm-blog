@@ -102,6 +102,20 @@ A conditional "Admin users" link/button is added to the existing `/user` home pa
 Admin-facing existing role/history pages may also link back to the filtered list; non-admin viewers never see
 those admin links.
 
+## Usage visibility
+
+Storage usage is computed from revision rows on demand and exposed under the existing self-or-admin
+access rule:
+
+- `GET /user`, `GET /user/details`, and `GET /user/details?user=<email>` show owned article and media
+  counts plus summed storage across all revisions. Admins (`special:admin-users`) may pass `user`; other
+  users receive `403` when targeting another account.
+- `GET /admin/users` shows the same usage on each listed user entry.
+- `GET /api/v1/user` includes the authenticated user\'s `usage` in `UserDetails`.
+- `GET /api/v1/user/{email}/usage` returns `UserUsage` for the authenticated user or, for admins, any
+  user. It is JWT-only and missing users return `404` for admins; unauthorized targets return `403`.
+- Article usage reports both character count and UTF-8 byte count; media usage is byte-counted.
+
 ## Role highlighting
 
 Role display is centralized in a shared Razor view model and partial so the list, details, current-roles, and
