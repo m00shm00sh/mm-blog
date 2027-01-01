@@ -398,6 +398,13 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             && e.TotalSize == 3
             && e.RevisionCount == 2
             && !e.IsUnlisted());
+
+        response = await _client.ApiGetWithOptionsAsync($"/media/{slugName}/stats",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var stats = await response.ReadAsJsonAsync<Stats>(TestContext.Current.CancellationToken);
+        Assert.Equal(stream2.Length, stats.Size);
+        Assert.Equal(3, stats.TotalSize);
     }
 
     [Fact]

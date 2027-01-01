@@ -273,6 +273,12 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         response = await _client.ApiGetWithOptionsAsync($"/user/{other.Email}/usage",
             new GetOptions { Bearer = userLogin.Token }, token: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        response = await _client.ApiGetWithOptionsAsync($"/user/missing-{Guid.NewGuid():N}@test.invalid/usage",
+            new GetOptions(), token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response = await _client.ApiGetWithOptionsAsync($"/user/missing-{Guid.NewGuid():N}@test.invalid/usage",
+            new GetOptions { Bearer = userLogin.Token }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
         var admin = _nextDetails();
         _ = await _signupAsync(admin);

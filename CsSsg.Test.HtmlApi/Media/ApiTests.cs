@@ -485,6 +485,13 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         Assert.NotNull(node.SelectSingleNode("//div[contains(., 'Total size: 3')]"));
         Assert.NotNull(node.SelectSingleNode("//div[contains(., 'Revision count: 2')]"));
         Assert.Null(node.SelectSingleNode("//div[.='Unlisted: Yes']"));
+
+        response = await _client.GetWithOptionsAsync($"/media/{slug}/manage",
+            new GetOptions { Cookie = session }, token: TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var manageHtml = Loaders.LoadHtml(await response.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken));
+        Assert.NotNull(manageHtml.DocumentNode.SelectSingleNode("//span[contains(., 'Total size: 3')]"));
     }
 
     [Fact]
