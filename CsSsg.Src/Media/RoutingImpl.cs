@@ -325,6 +325,7 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
         {
             ContentType = meta.ContentType,
             Size = meta.Size,
+            TotalSize = meta.TotalSize,
             Tags = tags,
             Revisions = meta.Revisions
         };

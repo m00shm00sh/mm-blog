@@ -188,6 +188,7 @@ internal static class RepositoryExtensions
                 .Take(limit + 1)
                 .Select(u => new
                 {
+                    u.Id,
                     u.Email,
                     u.CreatedAt,
                     u.UpdatedAt,
@@ -203,6 +204,7 @@ internal static class RepositoryExtensions
                 rows.RemoveAt(limit);
             var users = rows.Select(u => new UserEntry
             {
+                Id = u.Id,
                 Email = u.Email,
                 CreatedAt = u.CreatedAt,
                 UpdatedAt = u.UpdatedAt,
@@ -210,6 +212,79 @@ internal static class RepositoryExtensions
             }).ToList();
             operation.SetResult("success");
             return (users, hasMore);
+        }
+
+        /// <summary>
+        /// Queries article and media counts and storage totals for the requested users.
+        /// </summary>
+        /// <param name="userIds">user ids to include in the result</param>
+        /// <param name="token">async cancellation token</param>
+        /// <returns>
+        ///     a map from each requested user id to its usage; users without content map to zero usage
+        /// </returns>
+        public async Task<IReadOnlyDictionary<Guid, UserUsage>> GetUsageForUsersAsync(
+            IReadOnlyCollection<Guid> userIds, CancellationToken token)
+        {
+            using var operation = RepositoryOperation.Start("repo.user.usage", "select");
+            var ids = userIds.Distinct().ToArray();
+            var result = ids.ToDictionary(id => id, _ => default(UserUsage));
+            if (ids.Length == 0)
+            {
+                operation.SetResult("success");
+                return result;
+            }
+
+            const string query =
+                """
+                WITH requested AS (
+                    SELECT unnest(@user_ids) AS user_id
+                ),
+                post_usage AS (
+                    SELECT p.author_id AS user_id,
+                           COUNT(DISTINCT p.id)::integer AS article_count,
+                           COALESCE(SUM(length(r.contents)), 0)::bigint AS article_chars,
+                           COALESCE(SUM(octet_length(r.contents)), 0)::bigint AS article_bytes
+                    FROM posts p
+                    LEFT JOIN post_revisions r ON r.post_id = p.id
+                    WHERE p.author_id = ANY(@user_ids)
+                    GROUP BY p.author_id
+                ),
+                media_usage AS (
+                    SELECT m.author_id AS user_id,
+                           COUNT(DISTINCT m.id)::integer AS media_count,
+                           COALESCE(SUM(r.content_length), 0)::bigint AS media_bytes
+                    FROM media m
+                    LEFT JOIN media_revisions r ON r.media_id = m.id
+                    WHERE m.author_id = ANY(@user_ids)
+                    GROUP BY m.author_id
+                )
+                SELECT requested.user_id AS user_id,
+                       COALESCE(post_usage.article_count, 0) AS article_count,
+                       COALESCE(post_usage.article_chars, 0) AS article_chars,
+                       COALESCE(post_usage.article_bytes, 0) AS article_bytes,
+                       COALESCE(media_usage.media_count, 0) AS media_count,
+                       COALESCE(media_usage.media_bytes, 0) AS media_bytes
+                FROM requested
+                LEFT JOIN post_usage ON post_usage.user_id = requested.user_id
+                LEFT JOIN media_usage ON media_usage.user_id = requested.user_id
+                """;
+            var conn = await ctx.GetPostgresConnectionAsync(token);
+            await using var cmd = new NpgsqlCommand(query, conn);
+            cmd.Parameters.AddWithValue("user_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid, ids);
+            await using var reader = await cmd.ExecuteReaderAsync(token);
+            while (await reader.ReadAsync(token))
+            {
+                var userId = reader.GetGuid(reader.GetOrdinal("user_id"));
+                result[userId] = new UserUsage(
+                    reader.GetInt32(reader.GetOrdinal("article_count")),
+                    reader.GetInt64(reader.GetOrdinal("article_chars")),
+                    reader.GetInt64(reader.GetOrdinal("article_bytes")),
+                    reader.GetInt32(reader.GetOrdinal("media_count")),
+                    reader.GetInt64(reader.GetOrdinal("media_bytes")));
+            }
+
+            operation.SetResult("success");
+            return result;
         }
 
         /// <summary>

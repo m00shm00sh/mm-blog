@@ -154,6 +154,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             e.Slug == slugName
             && e.ContentType == file.ContentType
             && e.Size == stream.Length
+            && e.TotalSize == stream.Length
             && e.RevisionCount == 1
             && !e.IsUnlisted());
     }
@@ -394,8 +395,16 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             e.Slug == slugName
             && e.ContentType == file.ContentType
             && e.Size == stream2.Length
+            && e.TotalSize == 3
             && e.RevisionCount == 2
             && !e.IsUnlisted());
+
+        response = await _client.ApiGetWithOptionsAsync($"/media/{slugName}/stats",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var stats = await response.ReadAsJsonAsync<Stats>(TestContext.Current.CancellationToken);
+        Assert.Equal(stream2.Length, stats.Size);
+        Assert.Equal(3, stats.TotalSize);
     }
 
     [Fact]
@@ -524,6 +533,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         stream.Seekable = true;
         Assert.Equal("a/a", stats.ContentType);
         Assert.Equal(stream.Length, stats.Size);
+        Assert.Equal(stream.Length, stats.TotalSize);
         Assert.Equal(new MC.PostTags(), stats.Tags, PostTagsEqualityComparer.Instance);
     }
 

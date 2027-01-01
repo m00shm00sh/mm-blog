@@ -124,9 +124,11 @@ internal partial class RoutingImpl
         if (entryResult.Result is ForbidHttpResult _403)
             return _403;
         var entry = ((Ok<UserEntry>)entryResult.Result).Value;
+        var usage = (await dbRepo.GetUsageForUsersAsync([uid], token))[uid];
         return TypedResults.RazorSlice<UserHomeView, UserHome>(
             new UserHome(
                 CurrentEmail: entry.Email,
+                Usage: usage,
                 ToManagePage: UPDATE_ENDPOINT,
                 ToSignoutPage: SIGNOUT_ACTION,
                 ToApiKeysPage: API_KEYS_ENDPOINT,
@@ -155,6 +157,7 @@ internal partial class RoutingImpl
 
         var cursor = string.IsNullOrEmpty(after) ? null : after;
         var (users, hasMore) = await dbRepo.ListUsersAsync(requiredRoles, cursor, pageLimit, token);
+        var usageByUser = await dbRepo.GetUsageForUsersAsync(users.Select(u => u.Id).ToArray(), token);
 
         var activeFilters = requiredRoles.Select(roleToken => new AdminRoleFilter(
             Token: RoleTokens.Format(roleToken),
@@ -167,6 +170,7 @@ internal partial class RoutingImpl
                 Email: entry.Email,
                 CreatedAt: entry.CreatedAt,
                 UpdatedAt: entry.UpdatedAt,
+                Usage: usageByUser.GetValueOrDefault(entry.Id),
                 Roles: entry.Roles.Select(r =>
                     RoleTokenView.FromRole(r, AdminUsersLink([r]))).ToList(),
                 DetailsLink: UPDATE_ENDPOINT + targetQuery,
@@ -224,6 +228,7 @@ internal partial class RoutingImpl
         if (entryResult.Result is ForbidHttpResult _403)
             return _403;
         var entry = ((Ok<UserEntry>)entryResult.Result).Value;
+        var usage = (await dbRepo.GetUsageForUsersAsync([targetUid], token))[targetUid];
         var editableRoles = entry.Roles
             .Where(role => !IsAdminRole(role))
             .Select(RoleTokens.Format)
@@ -232,6 +237,7 @@ internal partial class RoutingImpl
         return TypedResults.RazorSlice<UpdateDetailsView, UpdateDetails>(
             new UpdateDetails(aft,
                 CurrentEmail: entry.Email,
+                Usage: usage,
                 CanEditDetails: targetUid == uid,
                 Destination: UPDATE_ACTION,
                 DeleteActionLink: DELETE_ACTION,

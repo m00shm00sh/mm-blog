@@ -36,7 +36,7 @@ public readonly record struct Request(string Email, string Password)
 /// <param name="CreatedAt">timestamp of user create</param>
 /// <param name="UpdatedAt">timestamp of user modify</param>
 /// <param name="Roles">user's roles</param>
-public readonly record struct UserEntry(string Email, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+public readonly record struct UserEntry(Guid Id, string Email, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     List<Role> Roles);
 
 /// <summary>
@@ -46,8 +46,24 @@ public readonly record struct UserEntry(string Email, DateTimeOffset CreatedAt, 
 /// <param name="CreatedAt">timestamp of user create</param>
 /// <param name="UpdatedAt">timestamp of user modify</param>
 /// <param name="Roles">user's current roles</param>
+/// <param name="Usage">storage usage of content currently owned by the user</param>
 public readonly record struct UserDetails(string Email, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    IReadOnlyCollection<RoleAssignment> Roles);
+    IReadOnlyCollection<RoleAssignment> Roles, UserUsage Usage);
+
+/// <summary>
+/// Storage usage for the content currently owned by a user.
+/// </summary>
+/// <param name="ArticleCount">number of owned posts</param>
+/// <param name="ArticleCharacterCount">sum of characters across owned post revisions</param>
+/// <param name="ArticleStorageBytes">sum of UTF-8 bytes across owned post revisions</param>
+/// <param name="MediaCount">number of owned media entries</param>
+/// <param name="MediaStorageBytes">sum of bytes across owned media revisions</param>
+public readonly record struct UserUsage(
+    int ArticleCount,
+    long ArticleCharacterCount,
+    long ArticleStorageBytes,
+    int MediaCount,
+    long MediaStorageBytes);
 
 /// <summary>
 /// Maps <see cref="UserEntry"/> into the JSON-friendly <see cref="UserDetails"/> shape.
@@ -56,9 +72,9 @@ internal static class UserEntryExtensions
 {
     extension(UserEntry entry)
     {
-        internal UserDetails ToDetails()
+        internal UserDetails ToDetails(UserUsage usage)
             => new(entry.Email, entry.CreatedAt, entry.UpdatedAt,
-                entry.Roles.Select(RoleTokens.ToAssignment).ToList());
+                entry.Roles.Select(RoleTokens.ToAssignment).ToList(), usage);
     }
 }
 

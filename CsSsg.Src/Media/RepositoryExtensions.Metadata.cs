@@ -54,6 +54,7 @@ internal static partial class RepositoryExtensions
                     AuthorHandle = resolveAuthor ? m.Author.Email : null!,
                     ContentType = m.LatestContentRevision != null ? m.LatestContentRevision.ContentType : null!,
                     Size = m.LatestContentRevision != null ? (long?)m.LatestContentRevision.ContentLength : null,
+                    TotalSize = (long?)m.ContentRevisions.Sum(r => (long)r.ContentLength) ?? 0,
                     m.UpdatedAt,
                     Tags = m.Tags.Select(t => t.Tag).ToList(),
                     ContentRevisions = expandRevisions
@@ -98,6 +99,7 @@ internal static partial class RepositoryExtensions
                 AuthorId = row.AuthorId,
                 AuthorHandle = row.AuthorHandle,
                 Size = row.Size.Value,
+                TotalSize = row.TotalSize,
                 Tags = row.Tags,
                 LastModified = row.UpdatedAt,
                 Revisions = row.ContentRevisions.SortedMerge(OrderByDirection.Descending,
@@ -162,6 +164,7 @@ internal static partial class RepositoryExtensions
                     Slug = m.Slug,
                     ContentType = m.LatestContentRevision != null ? m.LatestContentRevision.ContentType : null!,
                     Size = m.LatestContentRevision != null ? m.LatestContentRevision.ContentLength : -1,
+                    TotalSize = (long?)m.ContentRevisions.Sum(r => (long)r.ContentLength) ?? 0,
                     AuthorHandle = m.Author.Email,
                     AccessLevel = AccessLevel.FullControl,
                     Tags = m.Tags.Select(t => t.Tag).ToList(),

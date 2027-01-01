@@ -59,6 +59,7 @@ internal static class RepositorySupport
     internal static UserEntry _toUserEntry(Src.Db.User user)
         => new()
         {
+            Id = user.Id,
             Email = user.Email,
             Roles = user.Tags.Select(Role (r) => (r.Namespace, r.Tag)).ToList(),
             CreatedAt = user.CreatedAt,

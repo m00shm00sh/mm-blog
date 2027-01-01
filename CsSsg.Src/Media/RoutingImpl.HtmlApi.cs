@@ -46,7 +46,7 @@ internal partial class RoutingImpl
                         var listingViewModel = new MediaListing(_makeHeader(),
                             listing.Select(e =>
                                 new MediaListingEntry(e.Slug, LinkForName(e.Slug), e.ContentType, e.Size,
-                                    e.AuthorHandle, StringListToTags(e.Tags), e.LastModified,
+                                    e.TotalSize, e.AuthorHandle, StringListToTags(e.Tags), e.LastModified,
                                     e.RevisionCount,
                                     ManageLinkForName(e.Slug).TakeIf(_ => e.AccessLevel.IsWrite)
                                 )),
@@ -198,7 +198,7 @@ internal partial class RoutingImpl
 
         return TypedResults.RazorSlice<CsSsg.Src.Slices.Post.ManageEntryView, ManageEntryBase>(
             new MediaManageEntry(_makeHeader(), name, stats.ContentType, stats.Size,
-                stats.Revisions, editActions));
+                stats.TotalSize, stats.Revisions, editActions));
     }
 
     private async Task<IResult /* 400 | (transitive: 403 | 404) | 302 */> SubmitRenameForNameAsync(

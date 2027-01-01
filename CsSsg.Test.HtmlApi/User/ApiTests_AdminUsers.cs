@@ -1,8 +1,10 @@
 using System.Net;
 using HtmlAgilityPack;
+using Microsoft.EntityFrameworkCore;
 
 using CsSsg.Src.Db;
 using CsSsg.Src.User;
+using CsSsg.Test.User;
 using static CsSsg.Test.User.AdminRoleTestSupport;
 
 using CsSsg.Test.HtmlApi.Fixture;
@@ -283,5 +285,47 @@ public partial class ApiTests
 
         newDoc = await _getAdminUsersDocAsync(adminCookie, newFilter);
         Assert.DoesNotContain(target.Email, _adminListedEmails(newDoc));
+    }
+
+    [Fact]
+    public async Task TestUsage_IsShownForOwnPagesAndAdminQueries()
+    {
+        var target = _nextDetails();
+        var targetCookie = await _signupAndGetCookieAsync(target);
+        await using (var db = _dbFixture.CreateContext())
+            await UsageSeed.SeedUsageAsync(db, target.Email, ["abc", "e\u0301"], [7],
+                TestContext.Current.CancellationToken);
+        var (_, adminCookie) = await _createAdminAsync();
+
+        var ownHome = await _client.GetWithOptionsAsync("/user", new GetOptions { Cookie = targetCookie },
+            token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, ownHome.StatusCode);
+        var ownHomeText = Loaders.LoadHtml(await _getHtmlAsync(ownHome)).DocumentNode.InnerText;
+        Assert.Contains("Articles: 1", ownHomeText);
+        Assert.Contains("Article characters: 5", ownHomeText);
+        Assert.Contains("Article storage bytes: 6", ownHomeText);
+        Assert.Contains("Media: 1", ownHomeText);
+        Assert.Contains("Media storage bytes: 7", ownHomeText);
+
+        var ownDetails = await _client.GetWithOptionsAsync("/user/details",
+            new GetOptions { Cookie = targetCookie }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, ownDetails.StatusCode);
+        var ownDetailsText = Loaders.LoadHtml(await _getHtmlAsync(ownDetails)).DocumentNode.InnerText;
+        Assert.Contains("Article storage bytes: 6", ownDetailsText);
+
+        var adminListDoc = await _getAdminUsersDocAsync(adminCookie);
+        var targetNode = adminListDoc.DocumentNode.SelectSingleNode(
+            $"//li[contains(@class, 'admin-user-entry') and .//h3[normalize-space(.)='{target.Email}']]");
+        Assert.NotNull(targetNode);
+        Assert.Contains("Article characters: 5", targetNode!.InnerText);
+        Assert.Contains("Media storage bytes: 7", targetNode.InnerText);
+
+        var targetQuery = "?user=" + Uri.EscapeDataString(target.Email);
+        var adminDetails = await _client.GetWithOptionsAsync("/user/details" + targetQuery,
+            new GetOptions { Cookie = adminCookie }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, adminDetails.StatusCode);
+        var adminDetailsText = Loaders.LoadHtml(await _getHtmlAsync(adminDetails)).DocumentNode.InnerText;
+        Assert.Contains("Article storage bytes: 6", adminDetailsText);
+        Assert.Contains("Media storage bytes: 7", adminDetailsText);
     }
 }

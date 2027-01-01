@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using CsSsg.Src.Db;
 using CsSsg.Src.User;
 using KotlinScopeFunctions;
@@ -238,6 +239,60 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         Assert.Contains(new RoleAssignment("view", "public"), body.Roles);
         Assert.InRange(Math.Abs((body.CreatedAt.DateTime - DateTime.UtcNow).TotalHours), 0, 1);
         Assert.True(body.UpdatedAt >= body.CreatedAt);
+        Assert.Equal(default, body.Usage);
+    }
+
+    [Fact]
+    public async Task TestUserUsage_ReturnsOwnUsageAndAllowsAdminQueries()
+    {
+        var user = _nextDetails();
+        var other = _nextDetails();
+        var userLogin = await _signupAsync(user);
+        _ = await _signupAsync(other);
+        await using (var db = _dbFixture.CreateContext())
+        {
+            await UsageSeed.SeedUsageAsync(db, user.Email, ["abc", "e\u0301"], [7],
+                TestContext.Current.CancellationToken);
+            await UsageSeed.SeedUsageAsync(db, other.Email, ["xy"], [11, 13],
+                TestContext.Current.CancellationToken);
+        }
+
+        var response = await _client.ApiGetWithOptionsAsync("/user",
+            new GetOptions { Bearer = userLogin.Token }, token: TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var details = await response.ReadAsJsonAsync<UserDetails>(TestContext.Current.CancellationToken);
+        var expectedOwn = new UserUsage(1, 5, 6, 1, 7);
+        Assert.Equal(expectedOwn, details.Usage);
+
+        response = await _client.ApiGetWithOptionsAsync($"/user/{user.Email}/usage",
+            new GetOptions { Bearer = userLogin.Token }, token: TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(expectedOwn,
+            await response.ReadAsJsonAsync<UserUsage>(TestContext.Current.CancellationToken));
+
+        response = await _client.ApiGetWithOptionsAsync($"/user/{other.Email}/usage",
+            new GetOptions { Bearer = userLogin.Token }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        response = await _client.ApiGetWithOptionsAsync($"/user/missing-{Guid.NewGuid():N}@test.invalid/usage",
+            new GetOptions(), token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response = await _client.ApiGetWithOptionsAsync($"/user/missing-{Guid.NewGuid():N}@test.invalid/usage",
+            new GetOptions { Bearer = userLogin.Token }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        var admin = _nextDetails();
+        _ = await _signupAsync(admin);
+        await GrantRoleAsync(admin.Email, (RoleNamespace.Special, TAG_ADMIN_USERS));
+        var adminLogin = await _loginAsync(admin);
+        response = await _client.ApiGetWithOptionsAsync($"/user/{other.Email}/usage",
+            new GetOptions { Bearer = adminLogin.Token }, token: TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(new UserUsage(1, 2, 2, 1, 24),
+            await response.ReadAsJsonAsync<UserUsage>(TestContext.Current.CancellationToken));
+
+        response = await _client.ApiGetWithOptionsAsync($"/user/missing-{Guid.NewGuid():N}@test.invalid/usage",
+            new GetOptions { Bearer = adminLogin.Token }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

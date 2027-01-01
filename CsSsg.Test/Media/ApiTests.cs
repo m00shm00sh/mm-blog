@@ -445,7 +445,10 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         _logger.LogInformation("Fetch revision metadata");
         var meta = await MediaRouting.DoGetManagePageForNameAndPermissionAsync(name, new PostTags(), cToken, dbContext,
             TestContext.Current.CancellationToken);
-        var stats = meta.RequireSuccess(_logger, "manage").Revisions
+        var manageStats = meta.RequireSuccess(_logger, "manage");
+        Assert.Equal(2, manageStats.Size);
+        Assert.Equal(3, manageStats.TotalSize);
+        var stats = manageStats.Revisions
             .OfType<Revision>()
             .Select(r => (Revision: r.Number, CType: r.ContentType, Size: r.Size))
             .ToList();
@@ -953,7 +956,9 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         var entries = (await MediaRouting.DoGetAllAvailableMediaEntriesForUserAsync(user, 10,
                 DateTime.UtcNow.AddMinutes(1), dbContext, token))
             .RequireSuccess(_logger, "media-listing");
-        Assert.Equal(2, entries.Single(entry => entry.Slug == slug).RevisionCount);
+        var entry = entries.Single(entry => entry.Slug == slug);
+        Assert.Equal(2, entry.RevisionCount);
+        Assert.Equal(1, entry.TotalSize);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ namespace CsSsg.Src.Slices.ViewModels.User;
 
 public record UpdateDetails(AntiforgeryTokenSet Antiforgery,
     string CurrentEmail,
+    CsSsg.Src.User.UserUsage Usage,
     bool CanEditDetails,
     string Destination,
     string DeleteActionLink,

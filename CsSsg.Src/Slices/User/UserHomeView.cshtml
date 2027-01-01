@@ -4,6 +4,10 @@
 <article class="hcenter">
     <h1>Hello, @(Model.CurrentEmail)</h1>
     <div>
+        <h2>Usage</h2>
+        @await RenderPartialAsync(_UserUsage.Create(Model.Usage))
+    </div>
+    <div>
         <form action="@Model.ToManagePage" method="get">
             <input type="submit" value="Update details"/>
         </form>

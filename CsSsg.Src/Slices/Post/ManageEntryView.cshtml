@@ -8,6 +8,11 @@
         @Model.HeaderLabel: @Model.HeaderValue<br/>
         Link: <a href="@Model.LinkPath"></a><br/>
         Article size: @Model.Size
+        @if (Model is CsSsg.Src.Slices.ViewModels.Media.MediaManageEntry media)
+        {
+            <br/>
+            <span>Total size: @media.TotalSize</span>
+        }
     </div>
     <div>
         <div>Revision history:</div>
