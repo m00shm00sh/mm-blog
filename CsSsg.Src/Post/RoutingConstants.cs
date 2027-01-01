@@ -22,11 +22,13 @@ internal static class RoutingConstants
     internal const string SUBMIT_TAGS_SUFFIX = "/perms";
     internal const string SUBMIT_AUTHOR_SUFFIX = ContentRouteSuffixes.SubmitAuthorSuffix;
     internal const string SUBMIT_DELETE_SUFFIX = ContentRouteSuffixes.SubmitDeleteSuffix;
+    internal const string SUBMIT_PRUNE_SUFFIX = ContentRouteSuffixes.PruneSuffix;
 
     internal const string STATS_SUFFIX = ContentRouteSuffixes.StatsSuffix;
     internal const string RENAME_SUFFIX = ContentRouteSuffixes.RenameSuffix;
     internal const string TAGS_SUFFIX = ContentRouteSuffixes.TagsSuffix;
     internal const string CHANGE_AUTHOR_SUFFIX = ContentRouteSuffixes.ChangeAuthorSuffix;
+    internal const string PRUNE_SUFFIX = ContentRouteSuffixes.PruneSuffix;
 
     internal const string COMMENTS_SUFFIX = "/comments";
     internal const string COMMENT_ID_SUFFIX = COMMENTS_SUFFIX + "/{commentId:guid}";

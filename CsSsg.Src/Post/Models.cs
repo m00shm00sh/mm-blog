@@ -284,6 +284,11 @@ public interface IManageCommand
     /// </summary>
     public record Delete : IManageCommand;
 
+    /// <summary>
+    /// Prune all non-latest content revisions and history for a content item.
+    /// </summary>
+    public record PruneRevisions : IManageCommand;
+
     // Form action the form validator is coming from
     internal enum FormFrom
     {
@@ -292,6 +297,7 @@ public interface IManageCommand
         Author = 3,
         Delete = 4,
         Tags = 5,
+        Prune = 6,
     }
 
     // An all-optional DTO for [FromForm] fails for ASP.NET Minimal (https://github.com/dotnet/aspnetcore/issues/56234)
@@ -335,6 +341,11 @@ public interface IManageCommand
                 if (!confirmDelete)
                     return new ArgumentException("missing or invalid parameter: delete confirmation");
                 return new Delete();
+            case FormFrom.Prune:
+                var confirmPrune = ((string?)form["cb_prune"])?.ToLowerInvariant() == "on";
+                if (!confirmPrune)
+                    return new ArgumentException("missing or invalid parameter: prune confirmation");
+                return new PruneRevisions();
             default:
                 UnexpectedEnumValueException.VerifyOrThrow(formId);
                 throw new ArgumentOutOfRangeException(nameof(formId), $"unhandled form id {formId}");

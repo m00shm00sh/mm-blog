@@ -983,6 +983,50 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task TestCreateMedia_ThenPruneRevisions()
+    {
+        var (_, token) = await _nextSignedUpUserAsync();
+        await using var stream = new RepeatingByteStream(1, 1);
+        var name = $"smiley{_nextFileId}.a";
+        var create = await _client.ApiPostFileWithBearerAsync("/media", token, name,
+            new TestMedia("a/a", stream), TestContext.Current.CancellationToken);
+        create.EnsureSuccessStatusCode();
+        var slug = await create.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
+        Assert.NotNull(slug);
+        await using var stream2 = new RepeatingByteStream(2, 2);
+        var update = await _client.ApiPutFileWithBearerAsync($"/media/{slug}", token,
+            new TestMedia("a/a", stream2), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+        var oldRevision = await _client.ApiGetWithOptionsAsync($"/media/{slug}?revision=1",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        oldRevision.EnsureSuccessStatusCode();
+
+        var unauth = await _client.ApiPostEmptyWithBearerAsync($"/media/{slug}/prune", "",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+        var (_, otherToken) = await _nextSignedUpUserAsync();
+        var forbidden = await _client.ApiPostEmptyWithBearerAsync($"/media/{slug}/prune", otherToken,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var missing = await _client.ApiPostEmptyWithBearerAsync($"/media/missing-{Guid.NewGuid():N}/prune", token,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var prune = await _client.ApiPostEmptyWithBearerAsync($"/media/{slug}/prune", token,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, prune.StatusCode);
+        oldRevision = await _client.ApiGetWithOptionsAsync($"/media/{slug}?revision=1",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, oldRevision.StatusCode);
+        var latest = await _client.ApiGetWithOptionsAsync($"/media/{slug}",
+            new GetOptions { Bearer = token }, token: TestContext.Current.CancellationToken);
+        latest.EnsureSuccessStatusCode();
+        var repeated = await _client.ApiPostEmptyWithBearerAsync($"/media/{slug}/prune", token,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, repeated.StatusCode);
+    }
+
     #endregion
     
     #region Mixed revision types

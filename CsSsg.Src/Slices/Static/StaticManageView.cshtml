@@ -47,6 +47,11 @@
             <input type="checkbox" id="confirm-delete" name="cb_delete"/>
             <input type="submit" name="a_delete" value="Confirm delete" formaction="@Model.DeleteActionLink"/>
         </div>
+        <div class="flex-row hcenter">
+            <label for="confirm-prune">Prune revisions:</label>
+            <input type="checkbox" id="confirm-prune" name="cb_prune"/>
+            <input type="submit" name="a_prune" value="Confirm prune" formaction="@Model.PruneActionLink"/>
+        </div>
         <input type="hidden" name="@(Model.Antiforgery.FormFieldName)" value="@(Model.Antiforgery.RequestToken)"/>
     </form>
 </div>

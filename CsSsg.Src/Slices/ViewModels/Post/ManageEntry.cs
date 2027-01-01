@@ -47,6 +47,7 @@ public record EditMetadataActionLinks(
     AntiforgeryTokenSet Antiforgery,
     IManageCommand.PostVisibility InitialVisibility,
     string RenameActionLink, string PermissionsActionLink, string AuthorActionLink, string DeleteActionLink,
+    string PruneActionLink,
     ICollection<IManageCommand.PostVisibility>? ForbiddenVisibilities = null
 ) : AntiforgeryForm(Antiforgery);
 

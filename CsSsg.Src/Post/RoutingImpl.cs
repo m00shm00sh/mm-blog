@@ -330,6 +330,32 @@ internal partial class RoutingImpl(Features flags, ILoggerFactory loggerFactory,
         return operation.Track(execDeleteResult);
     }
 
+    /// <summary>
+    /// Prunes non-latest revisions and history for a post.
+    /// </summary>
+    /// <param name="name">slug name</param>
+    /// <param name="isPublic">true if the post has anonymous read/listable permissions</param>
+    /// <param name="uid">actor id</param>
+    /// <param name="cToken">concurrent change detection token</param>
+    /// <param name="repo">request's database context</param>
+    /// <param name="token">async cancellation token</param>
+    /// <returns>a <see cref="Failure"/>, if any occurred, otherwise <c>None</c></returns>
+    public async Task<Option<Failure>> DoPruneBlogEntryAsync(string name, bool isPublic, Guid uid,
+        ConcurrencyToken cToken, AppDbContext repo, CancellationToken token)
+    {
+        using var operation = ContentOperation.Start(_metrics, "post", "prune");
+        ContentRoutingLogging.LogSubmitManage_ExecutePruneForSlug(_logger, name, uid);
+        var result = await repo.PrunePostRevisionsAsync(name, cToken, token);
+        ContentRoutingLogging.LogSubmitManage_PruneResultByStatus(_logger, result);
+        if (result.IsNone)
+        {
+            await Task.WhenAll(
+                _cache.RemoveByTagAsync(CacheHelpers.ListingTags(uid, isPublic), token: token).AsTask(),
+                _clearCacheEntriesAsync(new InsertResult(name, false), token, clearRevisions: true));
+        }
+        return operation.Track(result);
+    }
+
     // the HtmlApi and JsonApi versions differ only in terms of output rendering and have the same logic in the middle
     // so wrap the unified path in a function and capture the output transformer
     // Query parameters accepted by the returned function:

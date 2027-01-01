@@ -128,6 +128,12 @@ internal partial class RoutingImpl
             .AddContentAccessPermissionsFilter()
             .AddWriteMetadataPermissionsFilter();
 
+        app.MapPost(BLOG_PREFIX + NAME_SLUG + SUBMIT_PRUNE_SUFFIX, SubmitPruneForNameAsync)
+            .UseCookieAuthentication()
+            .RequireRateLimiting(RateLimitBuckets.PostMetadataWrites)
+            .AddContentAccessPermissionsFilter()
+            .AddWriteMetadataPermissionsFilter();
+
         app.MapGet("/", () => Results.Redirect(BLOG_PREFIX));
         app.MapGet("/contact", () => Results.Redirect(LinkForName("contact")));
     }
@@ -357,6 +363,18 @@ internal partial class RoutingImpl
         return await ManageCommandForms.SubmitAsync<IManageCommand.Delete>(form, IManageCommand.FormFrom.Delete,
             async _ => (await DoDeleteBlogEntryAsync(name, initiallyPublic, uid, cToken, repo, token))
                 .Match(FailureExtensions.AsResult, () => Results.Redirect(BLOG_PREFIX)));
+    }
+
+    private async Task<IResult> SubmitPruneForNameAsync(string name, IFormCollection form,
+        ClaimsPrincipal auth, HttpContext ctx, AppDbContext repo, IAntiforgery aft, CancellationToken token)
+    {
+        var uid = auth.RequireUid();
+        var cToken = ctx.RequireConcurrencyToken();
+        var initiallyPublic = ctx.TryGetTags()?.Contains(RepositoryConstants.TAG_PUBLIC) ?? false;
+        return await ManageCommandForms.SubmitAsync<IManageCommand.PruneRevisions>(
+            form, IManageCommand.FormFrom.Prune,
+            async _ => (await DoPruneBlogEntryAsync(name, initiallyPublic, uid, cToken, repo, token))
+                .Match(FailureExtensions.AsResult, () => Results.Redirect(ManageLinkForName(name))));
     }
 
     private static PostLayout _makeHeader(bool isLoggedIn)

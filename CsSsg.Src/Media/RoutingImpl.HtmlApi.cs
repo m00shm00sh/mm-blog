@@ -116,6 +116,12 @@ internal partial class RoutingImpl
             .RequireRateLimiting(RateLimitBuckets.MediaWrites)
             .AddContentAccessPermissionsFilter()
             .AddWriteMetadataPermissionsFilter();
+
+        app.MapPost(MEDIA_PREFIX + NAME_SLUG + SUBMIT_PRUNE_SUFFIX, SubmitPruneForNameAsync)
+            .UseCookieAuthentication()
+            .RequireRateLimiting(RateLimitBuckets.MediaWrites)
+            .AddContentAccessPermissionsFilter()
+            .AddWriteMetadataPermissionsFilter();
     }
 
     private static Results<NotFound, RazorSlice<Upload>> GetMediaUpdaterForName(
@@ -247,6 +253,18 @@ internal partial class RoutingImpl
         return await ManageCommandForms.SubmitAsync<IManageCommand.Delete>(form, IManageCommand.FormFrom.Delete,
             async _ => (await DoDeleteMediumAsync(name, initiallyPublic, uid, cToken, conns, token))
                 .Match(FailureExtensions.AsResult, () => Results.Redirect(MEDIA_PREFIX)));
+    }
+
+    private async Task<IResult> SubmitPruneForNameAsync(string name, IFormCollection form,
+        ClaimsPrincipal auth, HttpContext ctx, AppDbContext repo, IAntiforgery aft, CancellationToken token)
+    {
+        var uid = auth.RequireUid();
+        var cToken = ctx.RequireConcurrencyToken();
+        var initiallyPublic = ctx.TryGetTags()?.Contains(Post.RepositoryConstants.TAG_PUBLIC) ?? false;
+        return await ManageCommandForms.SubmitAsync<IManageCommand.PruneRevisions>(
+            form, IManageCommand.FormFrom.Prune,
+            async _ => (await DoPruneMediaRevisionsAsync(name, initiallyPublic, uid, cToken, repo, token))
+                .Match(FailureExtensions.AsResult, () => Results.Redirect(ManageLinkForName(name))));
     }
 
     private static PostLayout _makeHeader()

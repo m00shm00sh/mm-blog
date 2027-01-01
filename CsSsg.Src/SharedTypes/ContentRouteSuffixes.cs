@@ -15,4 +15,5 @@ internal static class ContentRouteSuffixes
     internal const string RenameSuffix = "/rename";
     internal const string TagsSuffix = "/tags";
     internal const string ChangeAuthorSuffix = "/chauthor";
+    internal const string PruneSuffix = "/prune";
 }

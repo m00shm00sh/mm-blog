@@ -427,6 +427,34 @@ internal static partial class RepositoryExtensions
             => ctx.DoUpdateAuthorAsync(ctx.Posts, userId, slug, newUserEmail, cToken, token);
 
         /// <summary>
+        ///     Prunes all non-latest content revisions and tag history for a post, preserving the latest revision
+        ///     and the monotonic revision sequence.
+        /// </summary>
+        /// <param name="slug">slug of post to prune</param>
+        /// <param name="cToken">concurrent change detection token</param>
+        /// <param name="token">async cancellation token</param>
+        /// <returns>a <see cref="Failure"/>, if any occurred, otherwise <c>None</c></returns>
+        public async Task<Option<Failure>> PrunePostRevisionsAsync(string slug, ConcurrencyToken cToken,
+            CancellationToken token)
+        {
+            using var operation = RepositoryOperation.Start("repo.post.prune", "delete");
+            var result = await SharedContentPrune.PruneContentRevisionsAsync<Src.Db.Post, Src.Db.PostRevision>(
+                ctx, ctx.Posts, slug, cToken,
+                async (postId, latestRevisionId, ct) =>
+                {
+                    await ctx.PostRevisions
+                        .Where(r => r.PostId == postId && r.Id != latestRevisionId)
+                        .ExecuteDeleteAsync(ct);
+                    await ctx.PostTagHistories
+                        .Where(h => h.PostId == postId)
+                        .ExecuteDeleteAsync(ct);
+                    ctx.ChangeTracker.Clear();
+                }, token);
+            operation.SetResult(result);
+            return result;
+        }
+
+        /// <summary>
         ///     Deletes a post by slug.
         ///     Will fail if slug not found or row state doesn't indicate successful permissions check.
         /// </summary>
