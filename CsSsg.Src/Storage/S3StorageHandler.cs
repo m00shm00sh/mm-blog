@@ -42,6 +42,15 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
     {
     }
 
+    /// <summary>
+    /// Test seam that injects an S3 client so handler error mapping can be tested without an object store.
+    /// </summary>
+    internal S3StorageHandler(IOptions<S3StorageOptions> options, ILogger<S3StorageHandler> logger,
+        IAmazonS3 providedClient)
+        : this(options.Value.Resolve(), logger, providedClient, ownsProvidedClient: false)
+    {
+    }
+
     private S3StorageHandler(S3StorageOptions.ResolvedConfiguration resolved, ILogger<S3StorageHandler> logger,
         IAmazonS3? providedClient, bool ownsProvidedClient)
     {
@@ -444,8 +453,8 @@ internal sealed class S3StorageHandler : IRequestAwareStorageHandler, IDisposabl
         }
         else
         {
-            config.RegionEndpoint = RegionEndpoint.GetBySystemName(
-                instance.Region ?? throw new InvalidOperationException("S3 label must resolve to Region or ServiceUrl"));
+            config.RegionEndpoint = RegionEndpoint.GetBySystemName(instance.Region
+                ?? throw new InvalidOperationException("S3 label must resolve to Region or ServiceUrl"));
         }
 
         if (string.IsNullOrWhiteSpace(instance.AccessKey))

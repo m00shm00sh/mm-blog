@@ -127,6 +127,32 @@ public class RateLimitGateTests
         Assert.Equal(2, removed);
     }
 
+    [Theory]
+    [InlineData("", "subject", 1, 60, 0, typeof(ArgumentException))]
+    [InlineData("scope", "", 1, 60, 0, typeof(ArgumentException))]
+    [InlineData("scope", "subject", 0, 60, 0, typeof(ArgumentOutOfRangeException))]
+    [InlineData("scope", "subject", 1, 0, 0, typeof(ArgumentOutOfRangeException))]
+    [InlineData("scope", "subject", 1, 60, -1, typeof(ArgumentOutOfRangeException))]
+    public void RequestValidation_RejectsInvalidLimits(
+        string scope, string subject, int requested, int windowSeconds, int globalWindowSeconds,
+        Type expectedException)
+    {
+        var request = new RateLimitRequest(scope, subject, requested, 10, 10,
+            TimeSpan.FromSeconds(windowSeconds),
+            globalWindowSeconds == 0 ? null : TimeSpan.FromSeconds(globalWindowSeconds));
+
+        Assert.Throws(expectedException, () => request.Validate());
+    }
+
+    [Fact]
+    public void RequestValidation_DefaultsGlobalWindowToRequestWindow()
+    {
+        var request = new RateLimitRequest("scope", "subject", 1, 10, 10, TimeSpan.FromSeconds(60));
+
+        request.Validate();
+        Assert.Equal(TimeSpan.FromSeconds(60), request.EffectiveGlobalWindow);
+    }
+
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     {
         private DateTimeOffset _now = start;
