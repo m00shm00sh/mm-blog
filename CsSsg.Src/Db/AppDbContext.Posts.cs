@@ -12,6 +12,7 @@ public partial class AppDbContext
 
             entity.ToTable("posts");
 
+            entity.HasIndex(e => e.AuthorId, "posts_author_id");
             entity.HasIndex(e => e.Slug, "posts_slug_key").IsUnique();
 
             entity.HasUuidV7Id(e => e.Id);

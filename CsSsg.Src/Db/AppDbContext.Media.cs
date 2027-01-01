@@ -121,6 +121,7 @@ public partial class AppDbContext
 
             entity.ToTable("media");
 
+            entity.HasIndex(e => e.AuthorId, "media_author_id");
             entity.HasIndex(e => e.Slug, "media_slug_key").IsUnique();
 
             entity.HasUuidV7Id(e => e.Id);

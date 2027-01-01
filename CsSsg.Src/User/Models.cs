@@ -50,6 +50,21 @@ public readonly record struct UserDetails(string Email, DateTimeOffset CreatedAt
     IReadOnlyCollection<RoleAssignment> Roles);
 
 /// <summary>
+/// Storage usage for the content currently owned by a user.
+/// </summary>
+/// <param name="ArticleCount">number of owned posts</param>
+/// <param name="ArticleCharacterCount">sum of characters across owned post revisions</param>
+/// <param name="ArticleStorageBytes">sum of UTF-8 bytes across owned post revisions</param>
+/// <param name="MediaCount">number of owned media entries</param>
+/// <param name="MediaStorageBytes">sum of bytes across owned media revisions</param>
+public readonly record struct UserUsage(
+    int ArticleCount,
+    long ArticleCharacterCount,
+    long ArticleStorageBytes,
+    int MediaCount,
+    long MediaStorageBytes);
+
+/// <summary>
 /// Maps <see cref="UserEntry"/> into the JSON-friendly <see cref="UserDetails"/> shape.
 /// </summary>
 internal static class UserEntryExtensions
