@@ -480,6 +480,14 @@ public class ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFix
             TestContext.Current.CancellationToken);
         oldRevision.EnsureSuccessStatusCode();
 
+        var (_, nonAdminBearer) = await SignupAsync(adminContent: false);
+        var forbidden = await _client.ApiPostEmptyWithBearerAsync($"/static/{slug}/prune", nonAdminBearer,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var unauthorized = await _client.ApiPostEmptyWithBearerAsync($"/static/{slug}/prune", "",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+
         var prune = await _client.ApiPostEmptyWithBearerAsync($"/static/{slug}/prune", bearer,
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, prune.StatusCode);
@@ -489,6 +497,9 @@ public class ApiTests(PostgresFixture fixture, PasswordHashingFixture hashingFix
         var latest = await _client.GetAsync($"/api/v1/static/{slug}",
             TestContext.Current.CancellationToken);
         latest.EnsureSuccessStatusCode();
+        var missing = await _client.ApiPostEmptyWithBearerAsync($"/static/missing-{Guid.NewGuid():N}.css/prune",
+            bearer, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
 }

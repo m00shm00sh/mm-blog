@@ -143,6 +143,14 @@ public class ContentPruneTests : IClassFixture<PostgresFixture>
             .ToListAsync(token);
         var entry = Assert.Single(journal);
         Assert.Equal((oldLocation, InflightBlobState.PendingDelete), (entry.Location, entry.State));
+
+        var conflict = await db.PruneMediaRevisionsAsync(slug, new SharedContent.ConcurrencyToken(99), token);
+        Assert.True(conflict.IsSome);
+        Assert.Equal(Failure.Conflict, conflict.Match(f => f, () => default(Failure)));
+        var missing = await db.PruneMediaRevisionsAsync($"missing-{Guid.NewGuid():N}",
+            new SharedContent.ConcurrencyToken(1), token);
+        Assert.True(missing.IsSome);
+        Assert.Equal(Failure.NotFound, missing.Match(f => f, () => default(Failure)));
     }
 
     [Fact]
@@ -194,6 +202,30 @@ public class ContentPruneTests : IClassFixture<PostgresFixture>
             .ToListAsync(token);
         var entry = Assert.Single(journal);
         Assert.Equal((oldLocation, InflightBlobState.PendingDelete), (entry.Location, entry.State));
+
+        var conflict = await db.PruneStaticRevisionsAsync(slug, new SharedContent.ConcurrencyToken(99), token);
+        Assert.True(conflict.IsSome);
+        Assert.Equal(Failure.Conflict, conflict.Match(f => f, () => default(Failure)));
+        var missing = await db.PruneStaticRevisionsAsync($"missing-{Guid.NewGuid():N}",
+            new SharedContent.ConcurrencyToken(1), token);
+        Assert.True(missing.IsSome);
+        Assert.Equal(Failure.NotFound, missing.Match(f => f, () => default(Failure)));
+    }
+
+    [Fact]
+    public async Task TestPrunePost_ThrowsWhenLatestRevisionIsMissing()
+    {
+        await using var db = _contextFactory();
+        var token = TestContext.Current.CancellationToken;
+        var userId = Guid.CreateVersion7();
+        var postId = Guid.CreateVersion7();
+        var slug = $"broken-post-{Guid.NewGuid():N}";
+        await _createUserAsync(db, userId, token);
+        await db.Database.ExecuteSqlAsync(
+            $"INSERT INTO posts (id, slug, author_id) VALUES ({postId}, {slug}, {userId})", token);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            db.PrunePostRevisionsAsync(slug, new SharedContent.ConcurrencyToken(1), token));
     }
 
     private static Task<int> _createUserAsync(AppDbContext db, Guid id, CancellationToken token)

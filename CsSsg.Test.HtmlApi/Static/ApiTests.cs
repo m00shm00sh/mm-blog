@@ -215,6 +215,12 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
                 ["cb_delete"] = "on"
             }, normalSession, token: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+        var prune = await _client.PostProtectedFormAsync(normalManageDoc, normalManageAntiforgery,
+            "/static/protected.css/prune", new Dictionary<string, string>
+            {
+                ["cb_prune"] = "on"
+            }, normalSession, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, prune.StatusCode);
 
         var missingEdit = await _client.GetWithOptionsAsync("/static/missing.css/edit",
             new GetOptions { Cookie = adminSession }, token: TestContext.Current.CancellationToken);
@@ -255,6 +261,12 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
                 ["cb_delete"] = "on"
             }, adminSession, token: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, missingDelete.StatusCode);
+        var missingPrune = await _client.PostProtectedFormAsync(adminManageDoc, adminManageAntiforgery,
+            "/static/missing.css/prune", new Dictionary<string, string>
+            {
+                ["cb_prune"] = "on"
+            }, adminSession, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, missingPrune.StatusCode);
     }
 
     [Fact]

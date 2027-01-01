@@ -863,6 +863,13 @@ public partial class ApiTests
         var unauth = await _client.ApiPostEmptyWithBearerAsync($"/blog/{slug}/prune", "",
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+        var (_, otherToken) = await _nextSignedUpUserAsync();
+        var forbidden = await _client.ApiPostEmptyWithBearerAsync($"/blog/{slug}/prune", otherToken,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var missing = await _client.ApiPostEmptyWithBearerAsync($"/blog/missing-{Guid.NewGuid():N}/prune", token,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
 
         var prune = await _client.ApiPostEmptyWithBearerAsync($"/blog/{slug}/prune", token,
             TestContext.Current.CancellationToken);
