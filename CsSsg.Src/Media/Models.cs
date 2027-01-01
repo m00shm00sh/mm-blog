@@ -10,7 +10,8 @@ namespace CsSsg.Src.Media;
 /// </summary>
 /// <param name="Slug">Slug (link) name</param>
 /// <param name="ContentType">mime content type</param>
-/// <param name="Size">Media size</param>
+/// <param name="Size">Latest revision size</param>
+/// <param name="TotalSize">Sum of all revision sizes</param>
 /// <param name="AuthorHandle">Email of the user that is the post's current author</param>
 /// <param name="LastModified">Timestamp of last modification</param>
 /// <param name="AccessLevel">Post access permission level</param>
@@ -20,7 +21,7 @@ namespace CsSsg.Src.Media;
 /// <param name="Revisions">Content revisions list</param>
 // NOTE: Entry is always returned from the RepositoryExtensions so there is no need to validate lengths
 public readonly record struct Entry(
-    string Slug, string ContentType, long Size,
+    string Slug, string ContentType, long Size, long TotalSize,
     string AuthorHandle, DateTimeOffset LastModified,
     AccessLevel AccessLevel, Guid AuthorId, IReadOnlyCollection<string> Tags,
     int RevisionCount, IEnumerable<IRevisionWithAuthor> Revisions
@@ -31,4 +32,5 @@ public readonly record struct Entry(
         => SharedTypes.Slug.SlugifyFilename(fileName);
 }
 
-public record struct Stats(string ContentType, long Size, PostTags Tags, IEnumerable<IRevisionWithAuthor> Revisions);
+public record struct Stats(string ContentType, long Size, long TotalSize, PostTags Tags,
+    IEnumerable<IRevisionWithAuthor> Revisions);

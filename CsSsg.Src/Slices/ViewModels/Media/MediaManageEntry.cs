@@ -8,11 +8,16 @@ namespace CsSsg.Src.Slices.ViewModels.Media;
 public record MediaManageEntry : ManageEntryBase
 {
     public MediaManageEntry(PostLayout header, string slugName, string contentType, long size,
-        IEnumerable<IRevisionWithAuthor> revisions, EditMetadataActionLinks? editMetadata)
+        long totalSize, IEnumerable<IRevisionWithAuthor> revisions, EditMetadataActionLinks? editMetadata)
         : base(header, slugName, size, revisions, editMetadata)
-        => ContentType = contentType;
+    {
+        ContentType = contentType;
+        TotalSize = totalSize;
+    }
 
     public string ContentType { get; }
+
+    public long TotalSize { get; }
 
     public override string HeaderLabel => "Type";
 

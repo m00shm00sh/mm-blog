@@ -154,6 +154,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             e.Slug == slugName
             && e.ContentType == file.ContentType
             && e.Size == stream.Length
+            && e.TotalSize == stream.Length
             && e.RevisionCount == 1
             && !e.IsUnlisted());
     }
@@ -394,6 +395,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             e.Slug == slugName
             && e.ContentType == file.ContentType
             && e.Size == stream2.Length
+            && e.TotalSize == stream.Length + stream2.Length
             && e.RevisionCount == 2
             && !e.IsUnlisted());
     }
@@ -524,6 +526,7 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         stream.Seekable = true;
         Assert.Equal("a/a", stats.ContentType);
         Assert.Equal(stream.Length, stats.Size);
+        Assert.Equal(stream.Length, stats.TotalSize);
         Assert.Equal(new MC.PostTags(), stats.Tags, PostTagsEqualityComparer.Instance);
     }
 
