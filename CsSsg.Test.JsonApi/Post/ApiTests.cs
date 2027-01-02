@@ -123,9 +123,8 @@ public partial class ApiTests
         }
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt(bool publicFetch, HttpStatusCode expStatus)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -152,9 +151,8 @@ public partial class ApiTests
             Assert.Equal(expStatus, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.NotModified)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.ConditionalViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt_SkipsConditionally(bool publicRefetch,
         HttpStatusCode expStatus)
     {
@@ -436,9 +434,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(PostVisibility.Public)]
-    [InlineData(PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItsStatsPublicly(PostVisibility newVisibility)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -551,9 +548,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [InlineData(PostVisibility.Public)]
-    [InlineData(PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItPublicly(PostVisibility newVisibility)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -594,9 +590,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(PostVisibility.Public, true)]
-    [InlineData(PostVisibility.Unlisted, false)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityListingCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenCheckPublicListing(
         PostVisibility newVisibility, bool shouldExistInListing)
     {

@@ -186,9 +186,8 @@ public partial class ApiTests
         }
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt(bool publicFetch, HttpStatusCode expStatus)
     {
         var (_, session) = await _nextSignedUpUserAsync();
@@ -219,9 +218,8 @@ public partial class ApiTests
             Assert.Equal(expStatus, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt_SkipsConditionally(bool publicRefetch,
         HttpStatusCode expStatus)
     {
@@ -685,9 +683,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItsManagePagePublicly(
         IManageCommand.PostVisibility newVisibility)
     {
@@ -848,9 +845,8 @@ public partial class ApiTests
         Assert.Contains("antiforgery", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItPublicly(
         IManageCommand.PostVisibility newVisibility)
     {
@@ -879,9 +875,8 @@ public partial class ApiTests
         Assert.Equal("World", html.DocumentNode.SelectSingleNode("//article//h1")?.InnerText);
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public, true)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted, false)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityListingCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenCheckListing(
         IManageCommand.PostVisibility newVisibility, bool shouldExistInListing)
     {
@@ -921,9 +916,8 @@ public partial class ApiTests
         }
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenMakeItPrivateAgain(
         IManageCommand.PostVisibility newVisibility)
     {

@@ -140,9 +140,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         entry.IfLeft(f => Assert.Fail($"failed to fetch: {f}"));
     }
 
-    [InlineData(-1)]
-    [InlineData(2)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.InvalidRevisionNumbers), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenFetchRenderedEntry_FailsForInvalidRevision(int revNum)
     {
         await using var dbContext = _contextFactory();
@@ -808,9 +807,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         manageResult.RequireFailure(_logger, "chtag", Failure.Conflict);
     }
 
-    [InlineData(PostVisibility.Public, true)]
-    [InlineData(PostVisibility.Unlisted, false)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityListingCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenCheckListing(
         PostVisibility newVisibility, bool shouldExistInListing)
     {

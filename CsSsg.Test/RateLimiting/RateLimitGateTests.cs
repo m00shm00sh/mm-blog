@@ -128,11 +128,7 @@ public class RateLimitGateTests
     }
 
     [Theory]
-    [InlineData("", "subject", 1, 60, 0, typeof(ArgumentException))]
-    [InlineData("scope", "", 1, 60, 0, typeof(ArgumentException))]
-    [InlineData("scope", "subject", 0, 60, 0, typeof(ArgumentOutOfRangeException))]
-    [InlineData("scope", "subject", 1, 0, 0, typeof(ArgumentOutOfRangeException))]
-    [InlineData("scope", "subject", 1, 60, -1, typeof(ArgumentOutOfRangeException))]
+    [MemberData(nameof(InvalidRateLimitRequests))]
     public void RequestValidation_RejectsInvalidLimits(
         string scope, string subject, int requested, int windowSeconds, int globalWindowSeconds,
         Type expectedException)
@@ -237,6 +233,15 @@ public class RateLimitGateTests
             gate.TryGrant(request).Dispose();
 
         Assert.Equal(0, gate.SweepExpired());
+    }
+
+    public static IEnumerable<object[]> InvalidRateLimitRequests()
+    {
+        yield return ["", "subject", 1, 60, 0, typeof(ArgumentException)];
+        yield return ["scope", "", 1, 60, 0, typeof(ArgumentException)];
+        yield return ["scope", "subject", 0, 60, 0, typeof(ArgumentOutOfRangeException)];
+        yield return ["scope", "subject", 1, 0, 0, typeof(ArgumentOutOfRangeException)];
+        yield return ["scope", "subject", 1, 60, -1, typeof(ArgumentOutOfRangeException)];
     }
 
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider

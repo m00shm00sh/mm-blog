@@ -146,9 +146,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         Assert.Equal('7', suffix[12]);
     }
 
-    [InlineData(-1)]
-    [InlineData(2)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.InvalidRevisionNumbers), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreateMedia_ThenFetchInvalidRevision_Fails(int revNum)
     {
         await using var dbContext = _contextFactory();

@@ -171,9 +171,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreateMedia_ThenViewIt(bool publicFetch, HttpStatusCode expStatus)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -206,9 +205,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             Assert.Equal(expStatus, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.NotModified)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.ConditionalViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreateMedia_ThenViewIt_SkipsConditionally(bool publicRefetch,
         HttpStatusCode expStatus)
     {

@@ -38,30 +38,7 @@ public class RateLimitPolicyTests
     }
 
     [Theory]
-    [InlineData(RateLimitBuckets.LoginSignup, 10, 10, 300, 60)]
-    [InlineData(RateLimitBuckets.OtherUserActions, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.ViewMedia, 300, 1200, 6000, 60)]
-    [InlineData(RateLimitBuckets.ViewMediaHistory, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.ViewMediaObjects, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.ViewStatic, 300, 1200, 6000, 60)]
-    [InlineData(RateLimitBuckets.ViewStaticHistory, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.ViewStaticObjects, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.ViewPosts, 300, 1200, 6000, 60)]
-    [InlineData(RateLimitBuckets.BulkListing, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.BulkSearch, 60, 300, 1500, 60)]
-    [InlineData(RateLimitBuckets.ViewPostHistory, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.ViewCommentHistory, 60, 300, 1500, 60)]
-    [InlineData(RateLimitBuckets.ViewRoles, 60, 300, 1500, 60)]
-    [InlineData(RateLimitBuckets.AdminRoleActions, 30, 60, 300, 60)]
-    [InlineData(RateLimitBuckets.PostContentWrites, 30, 150, 900, 60)]
-    [InlineData(RateLimitBuckets.PostMetadataWrites, 20, 100, 600, 60)]
-    [InlineData(RateLimitBuckets.MediaWrites, 20, 100, 600, 60)]
-    [InlineData(RateLimitBuckets.MediaUploads, 10, 50, 300, 60)]
-    [InlineData(RateLimitBuckets.StaticWrites, 20, 100, 600, 60)]
-    [InlineData(RateLimitBuckets.StaticUploads, 10, 50, 300, 60)]
-    [InlineData(RateLimitBuckets.CommentWrites, 20, 100, 600, 60)]
-    [InlineData(RateLimitBuckets.UserSelfWrites, 20, 100, 600, 60)]
-    [InlineData(RateLimitBuckets.ApiKeyManagement, 10, 30, 100, 60)]
+    [MemberData(nameof(DefaultBucketLimits))]
     public void Load_DefinesDefaultBucketLimits(string bucket, int permitLimit,
         int adminPermitLimit, int globalPermitLimit, int windowSeconds)
     {
@@ -105,16 +82,7 @@ public class RateLimitPolicyTests
     }
 
     [Theory]
-    [InlineData(RateLimitBuckets.AdminRoleActions, "AdminUsers")]
-    [InlineData(RateLimitBuckets.PostContentWrites, "AdminContent")]
-    [InlineData(RateLimitBuckets.PostMetadataWrites, "AdminContent")]
-    [InlineData(RateLimitBuckets.BulkListing, "AdminContent")]
-    [InlineData(RateLimitBuckets.BulkSearch, "AdminContent")]
-    [InlineData(RateLimitBuckets.StaticUploads, "AdminContent")]
-    [InlineData(RateLimitBuckets.StaticWrites, "AdminContent")]
-    [InlineData(RateLimitBuckets.ViewStatic, "AdminContent")]
-    [InlineData(RateLimitBuckets.ViewStaticObjects, "AdminContent")]
-    [InlineData(RateLimitBuckets.ViewStaticHistory, "AdminContent")]
+    [MemberData(nameof(AdminRoleCases))]
     public void AdminRoleFor_UsesExpectedAdministrativeTier(string bucket, string expected)
         => Assert.Equal(expected, RateLimitBuckets.AdminRoleFor(bucket).ToString());
 
@@ -206,6 +174,47 @@ public class RateLimitPolicyTests
         Assert.True(limiter.AttemptAcquire().IsAcquired);
         Assert.False(limiter.AttemptAcquire().IsAcquired);
     }
+
+    private sealed record BucketDefaults(
+        string Bucket, int PermitLimit, int AdminPermitLimit, int GlobalPermitLimit, int WindowSeconds,
+        RateLimitBuckets.AdminRole AdminRole);
+
+    private static readonly BucketDefaults[] BucketCases =
+    [
+        new(RateLimitBuckets.LoginSignup, 10, 10, 300, 60, RateLimitBuckets.AdminRole.None),
+        new(RateLimitBuckets.OtherUserActions, 120, 600, 3000, 60, RateLimitBuckets.AdminRole.AdminUsers),
+        new(RateLimitBuckets.ViewMedia, 300, 1200, 6000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewMediaHistory, 120, 600, 3000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewMediaObjects, 120, 600, 3000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewStatic, 300, 1200, 6000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewStaticHistory, 120, 600, 3000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewStaticObjects, 120, 600, 3000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewPosts, 300, 1200, 6000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.BulkListing, 120, 600, 3000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.BulkSearch, 60, 300, 1500, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewPostHistory, 120, 600, 3000, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewCommentHistory, 60, 300, 1500, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.ViewRoles, 60, 300, 1500, 60, RateLimitBuckets.AdminRole.AdminUsers),
+        new(RateLimitBuckets.AdminRoleActions, 30, 60, 300, 60, RateLimitBuckets.AdminRole.AdminUsers),
+        new(RateLimitBuckets.PostContentWrites, 30, 150, 900, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.PostMetadataWrites, 20, 100, 600, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.MediaWrites, 20, 100, 600, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.MediaUploads, 10, 50, 300, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.StaticWrites, 20, 100, 600, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.StaticUploads, 10, 50, 300, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.CommentWrites, 20, 100, 600, 60, RateLimitBuckets.AdminRole.AdminContent),
+        new(RateLimitBuckets.UserSelfWrites, 20, 100, 600, 60, RateLimitBuckets.AdminRole.AdminUsers),
+        new(RateLimitBuckets.ApiKeyManagement, 10, 30, 100, 60, RateLimitBuckets.AdminRole.AdminUsers),
+    ];
+
+    public static IEnumerable<object[]> DefaultBucketLimits()
+        => BucketCases.Select(item => new object[]
+        {
+            item.Bucket, item.PermitLimit, item.AdminPermitLimit, item.GlobalPermitLimit, item.WindowSeconds
+        });
+
+    public static IEnumerable<object[]> AdminRoleCases()
+        => BucketCases.Select(item => new object[] { item.Bucket, item.AdminRole.ToString() });
 
     private static ApiKeyContext ApiKeyContextFor(params ApiKeyPermitPolicy[] permits)
         => new(Guid.NewGuid(), "test", "cssg_test", Guid.NewGuid(),
