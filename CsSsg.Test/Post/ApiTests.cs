@@ -562,29 +562,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #region Rename post tests
 
     [Fact]
-    public async Task TestCreatePost_ThenRenameIt()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (_, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var insertResult = await PostRouting.DoSubmitBlogEntryCreationAsync(post, uid, dbContext,
-            TestContext.Current.CancellationToken);
-        var inserted = insertResult.RequireSuccess(_logger, "create-post");
-        var cToken = new SharedContent.ConcurrencyToken();
-
-        _logger.LogInformation("Rename entry");
-        var newSlug = $"<Hello -{_nextPostId}>";
-        var command = new IManageCommand.Rename(newSlug);
-        var manageResult = await PostRouting.DoSubmitRenameForNameAsync(inserted, uid, command, cToken,
-            dbContext, TestContext.Current.CancellationToken);
-        manageResult.RequireSuccess(_logger, "rename");
-    }
-
-    [Fact]
     public async Task TestCreatePost_ThenRename_ThenFetchIt_FailsForOldName()
     {
         await using var dbContext = _contextFactory();
@@ -723,28 +700,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #endregion
 
     #region Change post tags tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenMakeItPublic()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (_, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var insertResult = await PostRouting.DoSubmitBlogEntryCreationAsync(post, uid, dbContext,
-            TestContext.Current.CancellationToken);
-        var inserted = insertResult.RequireSuccess(_logger, "create-post");
-        var cToken = new SharedContent.ConcurrencyToken();
-
-        _logger.LogInformation("Change permissions");
-        var command = new SetTags(new PostTags(visibility: PostVisibility.Public));
-        var manageResult = await PostRouting.DoSubmitChangeTagsForNameAsync(inserted, uid, command, cToken,
-            dbContext, TestContext.Current.CancellationToken);
-        manageResult.RequireSuccess(_logger, "chtag");
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenMakeItPublic_ThenCheckPerms()
@@ -948,29 +903,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #endregion
 
     #region Change post author tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenChangeAuthor()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (_, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-        var (email2, _) = await _nextUserAsync(dbContext);
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var insertResult = await PostRouting.DoSubmitBlogEntryCreationAsync(post, uid, dbContext,
-            TestContext.Current.CancellationToken);
-        var inserted = insertResult.RequireSuccess(_logger, "create-post");
-        var cToken = new SharedContent.ConcurrencyToken();
-
-        _logger.LogInformation("Change entry author");
-        var command = new IManageCommand.SetAuthor(email2);
-        var manageResult = await PostRouting.DoSubmitSetAuthorForNameAsync(inserted, uid, false, command, cToken,
-            dbContext, TestContext.Current.CancellationToken);
-        manageResult.RequireSuccess(_logger, "chauthor");
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenChangeAuthor_ThenCheckPermissions()

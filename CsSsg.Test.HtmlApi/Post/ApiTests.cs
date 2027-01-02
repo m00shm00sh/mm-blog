@@ -721,38 +721,6 @@ public partial class ApiTests
     #region Rename post tests
 
     [Fact]
-    public async Task TestCreatePost_ThenRenameIt()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Rename entry");
-        var newSlug = $"<Hello -{_nextPostId}>";
-        response = await _client.PostProtectedFormAsync(
-            $"/blog/{slug}/manage", "value=Rename".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["newname"] = newSlug
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        fetchUrl = response.Headers.Location?.OriginalString;
-        slug = fetchUrl?.SlugName();
-        Assert.Equal(Contents.ComputeSlugName(newSlug), slug);
-    }
-
-    [Fact]
     public async Task TestCreatePost_ThenRenameIt_RequiresAntiforgery()
     {
         var (_, session) = await _nextSignedUpUserAsync();
@@ -853,30 +821,6 @@ public partial class ApiTests
     #endregion
 
     #region Change post tags tests
-
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
-    [Theory]
-    public async Task TestCreatePost_ThenChangeItsVisibility(IManageCommand.PostVisibility newVisibility)
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Change entry permissions");
-        await _setVisibilityAsync(session, slug, newVisibility);
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenChangeItsTags_RequiresAntiforgery()
@@ -1062,36 +1006,6 @@ public partial class ApiTests
     #region Change post author tests
 
     [Fact]
-    public async Task TestCreatePost_ThenChangeAuthor()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Sign up next user");
-        var (u2, _) = await _nextSignedUpUserAsync();
-        _logger.LogInformation("Change author");
-        response = await _client.PostProtectedFormAsync(
-            $"/blog/{slug}/manage", "value=Set new author".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["newauthor"] = u2.Email
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    }
-
-    [Fact]
     public async Task TestCreatePost_ThenChangeAuthor_RequiresAntiforgery()
     {
         var (_, session) = await _nextSignedUpUserAsync();
@@ -1187,33 +1101,6 @@ public partial class ApiTests
     #endregion
 
     #region Delete post tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenDeleteIt()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Delete post");
-        response = await _client.PostProtectedFormAsync(
-            $"/blog/{slug}/manage", "value=Confirm delete".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["cb_delete"] = "on"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenDeleteIt_RequiresConfirmation()

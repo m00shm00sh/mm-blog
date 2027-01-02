@@ -132,4 +132,78 @@ public partial class ApiTests
         var apiKeyResponse = await _getWithApiKeyAsync("/user/api-keys", secret.Token);
         Assert.Equal(HttpStatusCode.Forbidden, apiKeyResponse.StatusCode);
     }
+
+    [Fact]
+    public async Task TestApiKeyManagement_GetAndAdminMutationEndpoints()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var user = await _signupUserAsync();
+        var create = await _client.ApiPostJsonWithBearerAsync("/user/api-keys", user.Bearer,
+            new CreateApiKeyRequest("reader", Permits: [new ApiKeyPermitInput("view-posts")]),
+            token: token);
+        var created = await create.ReadAsJsonAsync<CreatedApiKey>(token);
+        var keyPath = $"/user/api-keys/{created!.Key.Id}";
+
+        var get = await _client.ApiGetWithOptionsAsync(keyPath, new GetOptions { Bearer = user.Bearer },
+            token: token);
+        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
+        var fetched = await get.ReadAsJsonAsync<ApiKeyView>(token);
+        Assert.Equal(created.Key.Id, fetched!.Id);
+
+        var missing = await _client.ApiGetWithOptionsAsync($"/user/api-keys/{Guid.NewGuid()}",
+            new GetOptions { Bearer = user.Bearer }, token: token);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var admin = await _signupUserAsync();
+        admin = await _grantRoleAndReloginAsync(admin, (RoleNamespace.Special, TAG_ADMIN_USERS));
+        var target = await _signupUserAsync();
+        var targetPath = "/user/" + WebUtility.UrlEncode(target.Details.Email) + "/api-keys";
+        var adminCreate = await _client.ApiPostJsonWithBearerAsync(targetPath, admin.Bearer,
+            new CreateApiKeyRequest("target-key", Permits: [new ApiKeyPermitInput("view-media")]),
+            token: token);
+        Assert.Equal(HttpStatusCode.Created, adminCreate.StatusCode);
+        var targetKey = await adminCreate.ReadAsJsonAsync<CreatedApiKey>(token);
+        var targetKeyPath = $"{targetPath}/{targetKey!.Key.Id}";
+
+        var nonAdminList = await _client.ApiGetWithOptionsAsync(targetPath,
+            new GetOptions { Bearer = target.Bearer }, token: token);
+        Assert.Equal(HttpStatusCode.Forbidden, nonAdminList.StatusCode);
+        var nonAdminRevoke = await _client.ApiDeleteWithBearerAsync(targetKeyPath, target.Bearer, token);
+        Assert.Equal(HttpStatusCode.Forbidden, nonAdminRevoke.StatusCode);
+        var nonAdminReplace = await _client.ApiPutJsonWithBearerAsync(targetKeyPath + "/permits",
+            target.Bearer, new ReplaceApiKeyPermitsRequest([new ApiKeyPermitInput("view-posts")]),
+            token: token);
+        Assert.Equal(HttpStatusCode.Forbidden, nonAdminReplace.StatusCode);
+
+        var unknownPath = "/user/" + WebUtility.UrlEncode("missing@example.com") + "/api-keys";
+        var unknownList = await _client.ApiGetWithOptionsAsync(unknownPath,
+            new GetOptions { Bearer = admin.Bearer }, token: token);
+        Assert.Equal(HttpStatusCode.NotFound, unknownList.StatusCode);
+        var unknownCreate = await _client.ApiPostJsonWithBearerAsync(unknownPath, admin.Bearer,
+            new CreateApiKeyRequest("missing", Permits: [new ApiKeyPermitInput("view-media")]),
+            token: token);
+        Assert.Equal(HttpStatusCode.NotFound, unknownCreate.StatusCode);
+
+        var adminList = await _client.ApiGetWithOptionsAsync(targetPath,
+            new GetOptions { Bearer = admin.Bearer }, token: token);
+        Assert.Equal(HttpStatusCode.OK, adminList.StatusCode);
+        var listed = await adminList.ReadAsJsonAsync<List<ApiKeyView>>(token);
+        Assert.Contains(listed!, key => key.Id == targetKey.Key.Id);
+
+        var wrongOwnerPath = "/user/" + WebUtility.UrlEncode(user.Details.Email) + "/api-keys";
+        var wrongOwnerRevoke = await _client.ApiDeleteWithBearerAsync(
+            $"{wrongOwnerPath}/{targetKey.Key.Id}", admin.Bearer, token);
+        Assert.Equal(HttpStatusCode.NotFound, wrongOwnerRevoke.StatusCode);
+        var wrongOwnerReplace = await _client.ApiPutJsonWithBearerAsync(
+            $"{wrongOwnerPath}/{targetKey.Key.Id}/permits", admin.Bearer,
+            new ReplaceApiKeyPermitsRequest([new ApiKeyPermitInput("view-posts")]), token: token);
+        Assert.Equal(HttpStatusCode.NotFound, wrongOwnerReplace.StatusCode);
+
+        var adminReplace = await _client.ApiPutJsonWithBearerAsync(targetKeyPath + "/permits",
+            admin.Bearer, new ReplaceApiKeyPermitsRequest([new ApiKeyPermitInput("view-posts")]),
+            token: token);
+        Assert.Equal(HttpStatusCode.NoContent, adminReplace.StatusCode);
+        var adminRevoke = await _client.ApiDeleteWithBearerAsync(targetKeyPath, admin.Bearer, token);
+        Assert.Equal(HttpStatusCode.NoContent, adminRevoke.StatusCode);
+    }
 }

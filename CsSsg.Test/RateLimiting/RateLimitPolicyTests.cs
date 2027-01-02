@@ -38,14 +38,31 @@ public class RateLimitPolicyTests
     }
 
     [Theory]
-    [InlineData(RateLimitBuckets.BulkListing, 120, 600, 3000, 60)]
-    [InlineData(RateLimitBuckets.BulkSearch, 60, 300, 1500, 60)]
+    [InlineData(RateLimitBuckets.LoginSignup, 10, 10, 300, 60)]
+    [InlineData(RateLimitBuckets.OtherUserActions, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.ViewMedia, 300, 1200, 6000, 60)]
+    [InlineData(RateLimitBuckets.ViewMediaHistory, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.ViewMediaObjects, 120, 600, 3000, 60)]
     [InlineData(RateLimitBuckets.ViewStatic, 300, 1200, 6000, 60)]
     [InlineData(RateLimitBuckets.ViewStaticHistory, 120, 600, 3000, 60)]
     [InlineData(RateLimitBuckets.ViewStaticObjects, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.ViewPosts, 300, 1200, 6000, 60)]
+    [InlineData(RateLimitBuckets.BulkListing, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.BulkSearch, 60, 300, 1500, 60)]
+    [InlineData(RateLimitBuckets.ViewPostHistory, 120, 600, 3000, 60)]
+    [InlineData(RateLimitBuckets.ViewCommentHistory, 60, 300, 1500, 60)]
+    [InlineData(RateLimitBuckets.ViewRoles, 60, 300, 1500, 60)]
+    [InlineData(RateLimitBuckets.AdminRoleActions, 30, 60, 300, 60)]
+    [InlineData(RateLimitBuckets.PostContentWrites, 30, 150, 900, 60)]
+    [InlineData(RateLimitBuckets.PostMetadataWrites, 20, 100, 600, 60)]
+    [InlineData(RateLimitBuckets.MediaWrites, 20, 100, 600, 60)]
+    [InlineData(RateLimitBuckets.MediaUploads, 10, 50, 300, 60)]
     [InlineData(RateLimitBuckets.StaticWrites, 20, 100, 600, 60)]
     [InlineData(RateLimitBuckets.StaticUploads, 10, 50, 300, 60)]
-    public void Load_DefinesDedicatedBulkReadBucketDefaults(string bucket, int permitLimit,
+    [InlineData(RateLimitBuckets.CommentWrites, 20, 100, 600, 60)]
+    [InlineData(RateLimitBuckets.UserSelfWrites, 20, 100, 600, 60)]
+    [InlineData(RateLimitBuckets.ApiKeyManagement, 10, 30, 100, 60)]
+    public void Load_DefinesDefaultBucketLimits(string bucket, int permitLimit,
         int adminPermitLimit, int globalPermitLimit, int windowSeconds)
     {
         var options = RateLimitOptions.Load(new ConfigurationBuilder().Build());

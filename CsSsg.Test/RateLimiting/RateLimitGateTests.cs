@@ -153,6 +153,92 @@ public class RateLimitGateTests
         Assert.Equal(TimeSpan.FromSeconds(60), request.EffectiveGlobalWindow);
     }
 
+    [Fact]
+    public void GlobalRefund_DoesNotRefundAcrossWindowRollover()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var gate = new InMemoryRateLimitGate(clock);
+        var staleLease = gate.TryGrant(new RateLimitRequest("scope", "user:a", 2, 10, 10,
+            TimeSpan.FromSeconds(60)));
+        Assert.Equal(2, staleLease.Granted);
+
+        clock.Advance(TimeSpan.FromSeconds(60));
+        using var fresh = gate.TryGrant(new RateLimitRequest("scope", "user:b", 3, 10, 10,
+            TimeSpan.FromSeconds(60)));
+        Assert.Equal(3, fresh.Granted);
+        staleLease.Dispose();
+
+        using var afterStaleRefund = gate.TryGrant(new RateLimitRequest("scope", "user:c", 10, 10, 10,
+            TimeSpan.FromSeconds(60)));
+        Assert.Equal(7, afterStaleRefund.Granted);
+    }
+
+    [Fact]
+    public void RetryAfter_ReturnsLongerOfSubjectAndGlobalWindows()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var gate = new InMemoryRateLimitGate(clock);
+        var request = new RateLimitRequest("scope", "user:1", 1, 1, 1,
+            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
+
+        using var first = gate.TryGrant(request);
+        Assert.Equal(1, first.Granted);
+        using var second = gate.TryGrant(request);
+
+        Assert.Equal(0, second.Granted);
+        Assert.Equal(TimeSpan.FromSeconds(10), second.RetryAfter);
+    }
+
+    [Fact]
+    public void RetryAfter_IgnoresDisabledGlobalLimitWindow()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var gate = new InMemoryRateLimitGate(clock);
+        var request = new RateLimitRequest("scope", "user:1", 2, 1, 0,
+            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(120));
+
+        using var first = gate.TryGrant(request);
+        Assert.Equal(1, first.Granted);
+        using var second = gate.TryGrant(request);
+
+        Assert.Equal(0, second.Granted);
+        Assert.Equal(TimeSpan.FromSeconds(60), second.RetryAfter);
+    }
+
+    [Fact]
+    public void WindowRollover_AtExactBoundaryResetsCounter()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var gate = new InMemoryRateLimitGate(clock);
+        var request = new RateLimitRequest("scope", "user:1", 1, 1, 10, TimeSpan.FromSeconds(60));
+
+        using var first = gate.TryGrant(request);
+        Assert.Equal(1, first.Granted);
+        clock.Advance(TimeSpan.FromSeconds(60));
+        using var afterRollover = gate.TryGrant(request);
+
+        Assert.Equal(1, afterRollover.Granted);
+    }
+
+    [Fact]
+    public void AutoSweep_RemovesExpiredCountersAfterSweepInterval()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var gate = new InMemoryRateLimitGate(clock);
+        using (gate.TryGrant(new RateLimitRequest("old", "user:1", 1, 1, 1, TimeSpan.FromSeconds(10))))
+        {
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(11));
+        var requests = Enumerable.Range(0, 1024)
+            .Select(i => new RateLimitRequest("new", $"user:{i}", 1, 1, 0, TimeSpan.FromSeconds(60)))
+            .ToArray();
+        foreach (var request in requests)
+            gate.TryGrant(request).Dispose();
+
+        Assert.Equal(0, gate.SweepExpired());
+    }
+
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     {
         private DateTimeOffset _now = start;

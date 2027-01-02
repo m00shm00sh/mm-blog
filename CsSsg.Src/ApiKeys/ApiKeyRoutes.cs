@@ -199,7 +199,12 @@ internal static class ApiKeyRoutes
         => service.BelongsToAsync(keyId, ownerUid, token);
 
     private static async Task<Guid?> _resolveUserIdAsync(AppDbContext db, string name, CancellationToken token)
-        => (await db.FindUserByEmailAsync(name, token)).Match(id => id, _ => (Guid?)null);
+    {
+        // LanguageExt Either.Match rejects a null result from the Left branch with ResultIsNullException,
+        // so check IsLeft explicitly before reading Case.
+        var result = await db.FindUserByEmailAsync(name, token);
+        return result.IsLeft ? null : (Guid)result.Case;
+    }
 
     private static IResult _failureResult(ApiKeyFailure failure)
         => failure switch

@@ -97,6 +97,94 @@ public class ObservabilityOptionsTests
         Assert.Equal(5000, options.Otlp.TimeoutMilliseconds);
     }
 
+    [Fact]
+    public void Load_DefaultsTracingAndOtlpSettings()
+    {
+        var options = ObservabilityOptions.Load(Configuration(), isDevelopment: false);
+
+        Assert.True(options.Enabled);
+        Assert.Equal("CsSsg", options.ServiceName);
+        Assert.Equal("X-Trace-Id", options.Tracing.TraceIdHeaderName);
+        Assert.True(options.Tracing.ExposeRequestIdHeader);
+        Assert.Equal("X-Request-Id", options.Tracing.RequestIdHeaderName);
+        Assert.Equal(1.0, options.Tracing.SampleRatio);
+        Assert.Equal("grpc", options.Otlp.Protocol);
+        Assert.Equal(10_000, options.Otlp.TimeoutMilliseconds);
+    }
+
+    [Theory]
+    [InlineData("grpc")]
+    [InlineData("http")]
+    [InlineData("http/protobuf")]
+    public void Load_AcceptsSupportedOtlpProtocols(string protocol)
+    {
+        var configuration = Configuration(
+            ("Observability:Otlp:Enabled", "true"),
+            ("Observability:Otlp:Endpoint", "http://collector:4317"),
+            ("Observability:Otlp:Protocol", protocol));
+
+        var options = ObservabilityOptions.Load(configuration, isDevelopment: false);
+
+        Assert.Equal(protocol, options.Otlp.Protocol);
+    }
+
+    [Fact]
+    public void Load_RejectsInvalidOtlpEndpoint()
+    {
+        var configuration = Configuration(
+            ("Observability:Otlp:Enabled", "true"),
+            ("Observability:Otlp:Endpoint", "not-an-absolute-uri"));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ObservabilityOptions.Load(configuration, isDevelopment: true));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void Load_RejectsNonPositiveOtlpTimeout(string timeout)
+    {
+        var configuration = Configuration(
+            ("Observability:Otlp:Enabled", "true"),
+            ("Observability:Otlp:Endpoint", "http://collector:4317"),
+            ("Observability:Otlp:TimeoutMilliseconds", timeout));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ObservabilityOptions.Load(configuration, isDevelopment: true));
+    }
+
+    [Fact]
+    public void Load_RejectsEmptyServiceName()
+    {
+        var configuration = Configuration(("Observability:ServiceName", " "));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ObservabilityOptions.Load(configuration, isDevelopment: true));
+    }
+
+    [Fact]
+    public void Load_RejectsMissingRequestIdHeaderWhenRequestIdsAreExposed()
+    {
+        var configuration = Configuration(
+            ("Observability:Tracing:ExposeRequestIdHeader", "true"),
+            ("Observability:Tracing:RequestIdHeaderName", " "));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ObservabilityOptions.Load(configuration, isDevelopment: true));
+    }
+
+    [Fact]
+    public void Load_RejectsEmptyOtlpHeaderName()
+    {
+        var configuration = Configuration(
+            ("Observability:Otlp:Enabled", "true"),
+            ("Observability:Otlp:Endpoint", "http://collector:4317"),
+            ("Observability:Otlp:Headers: ", "value"));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ObservabilityOptions.Load(configuration, isDevelopment: true));
+    }
+
     private static IConfiguration Configuration(params (string Key, string Value)[] values)
         => new ConfigurationBuilder()
             .AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value))
