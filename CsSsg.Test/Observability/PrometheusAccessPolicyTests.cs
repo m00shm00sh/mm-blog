@@ -77,6 +77,17 @@ public class PrometheusAccessPolicyTests
         Assert.False(policy.IsAllowed(IPAddress.Parse("2001:db8::1"), isDevelopment: false));
     }
 
+    [Fact]
+    public void InvalidAllowlistNetwork_ThrowsOnConstruction()
+    {
+        var options = Options("not-a-cidr");
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new PrometheusAccessPolicy(options, new TestWebHostEnvironment("Production")));
+
+        Assert.Contains("Invalid CIDR", exception.Message);
+    }
+
     private static PrometheusAccessPolicy Policy(string environment, params string[] networks)
         => new(Options(networks), new TestWebHostEnvironment(environment));
 

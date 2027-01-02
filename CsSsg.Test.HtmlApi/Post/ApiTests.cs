@@ -186,9 +186,8 @@ public partial class ApiTests
         }
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt(bool publicFetch, HttpStatusCode expStatus)
     {
         var (_, session) = await _nextSignedUpUserAsync();
@@ -219,9 +218,8 @@ public partial class ApiTests
             Assert.Equal(expStatus, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt_SkipsConditionally(bool publicRefetch,
         HttpStatusCode expStatus)
     {
@@ -685,9 +683,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItsManagePagePublicly(
         IManageCommand.PostVisibility newVisibility)
     {
@@ -719,38 +716,6 @@ public partial class ApiTests
     #endregion
 
     #region Rename post tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenRenameIt()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Rename entry");
-        var newSlug = $"<Hello -{_nextPostId}>";
-        response = await _client.PostProtectedFormAsync(
-            $"/blog/{slug}/manage", "value=Rename".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["newname"] = newSlug
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        fetchUrl = response.Headers.Location?.OriginalString;
-        slug = fetchUrl?.SlugName();
-        Assert.Equal(Contents.ComputeSlugName(newSlug), slug);
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenRenameIt_RequiresAntiforgery()
@@ -854,30 +819,6 @@ public partial class ApiTests
 
     #region Change post tags tests
 
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
-    [Theory]
-    public async Task TestCreatePost_ThenChangeItsVisibility(IManageCommand.PostVisibility newVisibility)
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Change entry permissions");
-        await _setVisibilityAsync(session, slug, newVisibility);
-    }
-
     [Fact]
     public async Task TestCreatePost_ThenChangeItsTags_RequiresAntiforgery()
     {
@@ -904,9 +845,8 @@ public partial class ApiTests
         Assert.Contains("antiforgery", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItPublicly(
         IManageCommand.PostVisibility newVisibility)
     {
@@ -935,9 +875,8 @@ public partial class ApiTests
         Assert.Equal("World", html.DocumentNode.SelectSingleNode("//article//h1")?.InnerText);
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public, true)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted, false)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityListingCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenCheckListing(
         IManageCommand.PostVisibility newVisibility, bool shouldExistInListing)
     {
@@ -977,9 +916,8 @@ public partial class ApiTests
         }
     }
 
-    [InlineData(IManageCommand.PostVisibility.Public)]
-    [InlineData(IManageCommand.PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenMakeItPrivateAgain(
         IManageCommand.PostVisibility newVisibility)
     {
@@ -1060,36 +998,6 @@ public partial class ApiTests
     #endregion
 
     #region Change post author tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenChangeAuthor()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Sign up next user");
-        var (u2, _) = await _nextSignedUpUserAsync();
-        _logger.LogInformation("Change author");
-        response = await _client.PostProtectedFormAsync(
-            $"/blog/{slug}/manage", "value=Set new author".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["newauthor"] = u2.Email
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenChangeAuthor_RequiresAntiforgery()
@@ -1187,33 +1095,6 @@ public partial class ApiTests
     #endregion
 
     #region Delete post tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenDeleteIt()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-        _logger.LogInformation("Create post");
-        var response = await _client.PostProtectedFormAsync(
-            "/blog/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["title"] = $"Hello {_nextPostId}",
-                ["contents"] = "# World"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        var slug = fetchUrl?.SlugName();
-        Assert.NotNull(slug);
-
-        _logger.LogInformation("Delete post");
-        response = await _client.PostProtectedFormAsync(
-            $"/blog/{slug}/manage", "value=Confirm delete".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["cb_delete"] = "on"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenDeleteIt_RequiresConfirmation()

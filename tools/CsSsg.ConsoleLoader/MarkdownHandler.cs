@@ -35,29 +35,16 @@ internal static class MarkdownHandler
 
         foreach (var link in document.Descendants<LinkInline>())
         {
-            if (string.IsNullOrWhiteSpace(link.Url))
+            if (link.Reference is not null)
                 continue;
-            var url = link.Url;
-            var suffixIndex = url.IndexOfAny(['?', '#']);
-            var pathPart = suffixIndex >= 0 ? url[..suffixIndex] : url;
-            var suffix = suffixIndex >= 0 ? url[suffixIndex..] : string.Empty;
-            var decodedPath = Uri.UnescapeDataString(pathPart);
-            var filename = Path.GetFileName(decodedPath);
-            if (filename.Length == 0 || !assetResolutions.TryGetValue(filename, out var resolution))
-                continue;
+            _collectReplacement(link.Url, link.UrlSpan.Start, link.UrlSpan.Length, assetResolutions, replacements,
+                failedAssets);
+        }
 
-            if (resolution.IsFailed)
-            {
-                failedAssets.Add(filename);
-                continue;
-            }
-
-            var newUrl = $"/media/{resolution.ResolvedSlug}{suffix}";
-            var spanText = markdown.Substring(link.Span.Start, link.Span.Length);
-            var relativeUrlIndex = spanText.IndexOf(url, StringComparison.Ordinal);
-            if (relativeUrlIndex < 0)
-                continue;
-            replacements.Add((link.Span.Start + relativeUrlIndex, url.Length, newUrl));
+        foreach (var definition in document.Descendants<LinkReferenceDefinition>())
+        {
+            _collectReplacement(definition.Url, definition.UrlSpan.Start, definition.UrlSpan.Length,
+                assetResolutions, replacements, failedAssets);
         }
 
         var rewritten = markdown;
@@ -67,6 +54,28 @@ internal static class MarkdownHandler
         return new MarkdownRewriteResult(rewritten, [.. failedAssets]);
     }
 
+    private static void _collectReplacement(string url, int urlStart, int urlLength,
+        IReadOnlyDictionary<string, AssetResolution> assetResolutions,
+        List<(int Start, int Length, string Replacement)> replacements, HashSet<string> failedAssets)
+    {
+        if (string.IsNullOrWhiteSpace(url) || urlStart < 0 || urlLength <= 0)
+            return;
+        var suffixIndex = url.IndexOfAny(['?', '#']);
+        var pathPart = suffixIndex >= 0 ? url[..suffixIndex] : url;
+        var suffix = suffixIndex >= 0 ? url[suffixIndex..] : string.Empty;
+        var decodedPath = Uri.UnescapeDataString(pathPart);
+        var filename = Path.GetFileName(decodedPath);
+        if (filename.Length == 0 || !assetResolutions.TryGetValue(filename, out var resolution))
+            return;
+
+        if (resolution.IsFailed)
+        {
+            failedAssets.Add(filename);
+            return;
+        }
+
+        replacements.Add((urlStart, urlLength, $"/media/{resolution.ResolvedSlug}{suffix}"));
+    }
 }
 
 file static class MarkdownExtensions

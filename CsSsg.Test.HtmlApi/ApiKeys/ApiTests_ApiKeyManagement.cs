@@ -251,6 +251,55 @@ public class ApiTests_ApiKeyManagement : IClassFixture<PostgresFixture>, IClassF
     }
 
     [Fact]
+    public async Task TestCreateKey_ValidatesNamePermitsAndExpiry()
+    {
+        var user = _nextDetails();
+        var cookie = await _signupAndGetCookieAsync(user);
+
+        var missingName = await _postFormAsync("/user/api-keys", "/user/api-keys",
+            _createFields(user.Email, "", ("permit", "view-media")), cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, missingName.StatusCode);
+
+        var longName = await _postFormAsync("/user/api-keys", "/user/api-keys",
+            _createFields(user.Email, new string('a', 129), ("permit", "view-media")), cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, longName.StatusCode);
+
+        var duplicatePermit = await _postFormAsync("/user/api-keys", "/user/api-keys",
+            _createFields(user.Email, "duplicate", ("permit", "view-media"), ("permit", "view-media")),
+            cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, duplicatePermit.StatusCode);
+
+        var invalidLimit = await _postFormAsync("/user/api-keys", "/user/api-keys",
+            _createFields(user.Email, "invalid-limit", ("permit", "view-media"),
+                ("permit_limit_view-media", "0"), ("window_seconds_view-media", "60")), cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidLimit.StatusCode);
+
+        var invalidBatch = await _postFormAsync("/user/api-keys", "/user/api-keys",
+            _createFields(user.Email, "invalid-batch", ("permit", "view-media"),
+                ("max_batch_size_view-media", "abc")), cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidBatch.StatusCode);
+
+        var pastExpiry = await _postFormAsync("/user/api-keys", "/user/api-keys",
+            _createFields(user.Email, "past-expiry", ("permit", "view-media"),
+                ("expires_at", "2000-01-01T00:00:00Z")), cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, pastExpiry.StatusCode);
+
+        var valid = await _postFormAsync("/user/api-keys", "/user/api-keys",
+            _createFields(user.Email, "expires-later", ("permit", ""), ("permit", "view-media"),
+                ("expires_at", "2099-01-01T00:00:00Z")), cookie);
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        var keyId = _extractKeyId(await valid.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var key = await _findKeyAsync(keyId);
+        Assert.NotNull(key.ExpiresAt);
+        Assert.Equal(2099, key.ExpiresAt!.Value.Year);
+
+        var invalidReplace = await _postFormAsync($"/user/api-keys/{keyId}",
+            $"/user/api-keys/{keyId}/permits",
+            [new KeyValuePair<string, string>("owner_email", user.Email)], cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidReplace.StatusCode);
+    }
+
+    [Fact]
     public async Task TestReplacePermitsAndRevokeKey()
     {
         var user = _nextDetails();
@@ -377,6 +426,20 @@ public class ApiTests_ApiKeyManagement : IClassFixture<PostgresFixture>, IClassF
         var wrongOwner = await _getAsync($"{keyBase}?user=" +
                                          Uri.EscapeDataString(other.Email), adminCookie);
         Assert.Equal(HttpStatusCode.NotFound, wrongOwner.StatusCode);
+
+        var wrongOwnerPermits = await _postFormAsync(keyBase, keyBase + "/permits",
+            [
+                new KeyValuePair<string, string>("owner_email", other.Email),
+                new KeyValuePair<string, string>("permit", "view-media")
+            ], adminCookie);
+        Assert.Equal(HttpStatusCode.NotFound, wrongOwnerPermits.StatusCode);
+
+        var wrongOwnerRevoke = await _postFormAsync(keyBase, keyBase + "/revoke",
+            [
+                new KeyValuePair<string, string>("owner_email", other.Email),
+                new KeyValuePair<string, string>("cb_revoke", "on")
+            ], adminCookie);
+        Assert.Equal(HttpStatusCode.NotFound, wrongOwnerRevoke.StatusCode);
 
         var unknownTarget = await _getAsync("/user/api-keys?user=missing%40example.com", adminCookie);
         Assert.Equal(HttpStatusCode.NotFound, unknownTarget.StatusCode);

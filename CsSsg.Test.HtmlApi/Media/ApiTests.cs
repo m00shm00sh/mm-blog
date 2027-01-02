@@ -186,9 +186,8 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.NotModified)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.ConditionalViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreateMedia_ThenViewIt_SkipsConditionally(bool publicFetch,
         HttpStatusCode expStatus)
     {
@@ -221,9 +220,8 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
         Assert.Equal(expStatus, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreateMedia_ThenViewIt(bool publicFetch, HttpStatusCode expStatus)
     {
         var (_, session) = await _nextSignedUpUserAsync();
@@ -719,40 +717,6 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
     #region Rename media tests
 
     [Fact]
-    public async Task TestCreateMedia_ThenRenameIt()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.PostProtectedMultipartFormAsync(
-            "/media/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, IMultipartEntry>
-            {
-                ["upload"] = new MultipartFile(name, file)
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        Assert.NotNull(fetchUrl);
-        var slug = fetchUrl.SlugName();
-
-        _logger.LogInformation("Rename entry");
-        var newSlug = $"smiley{_nextFileId}.a.b";
-        response = await _client.PostProtectedFormAsync(
-            $"/media/{slug}/manage", "value=Rename".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["newname"] = newSlug
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        fetchUrl = response.Headers.Location?.OriginalString;
-        slug = fetchUrl?.SlugName();
-        Assert.True(slug?.EndsWith("-a.b"));
-    }
-
-    [Fact]
     public async Task TestCreateMedia_ThenRenameIt_RequiresAntiforgery()
     {
         var (_, session) = await _nextSignedUpUserAsync();
@@ -857,36 +821,6 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
     #endregion
 
     #region Change media tags tests
-
-    [Fact]
-    public async Task TestCreateMedia_ThenMakeItUnlisted()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.PostProtectedMultipartFormAsync(
-            "/media/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, IMultipartEntry>
-            {
-                ["upload"] = new MultipartFile(name, file)
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        Assert.NotNull(fetchUrl);
-        var slug = fetchUrl.SlugName();
-
-        _logger.LogInformation("Change entry permissions");
-        response = await _client.PostProtectedFormAsync(
-            $"/media/{slug}/manage", "value=Change tags".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["visibility"] = "unlisted"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreateMedia_ThenMakeItUnlisted_RequiresAntiforgery()
@@ -1044,39 +978,6 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
     #region Change media author tests
 
     [Fact]
-    public async Task TestCreateMedia_ThenChangeAuthor()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.PostProtectedMultipartFormAsync(
-            "/media/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, IMultipartEntry>
-            {
-                ["upload"] = new MultipartFile(name, file)
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        Assert.NotNull(fetchUrl);
-        var slug = fetchUrl.SlugName();
-
-        _logger.LogInformation("Sign up next user");
-        var (u2, _) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Change author");
-        response = await _client.PostProtectedFormAsync(
-            $"/media/{slug}/manage", "value=Set new author".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["newauthor"] = u2.Email
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    }
-
-    [Fact]
     public async Task TestCreateMedia_ThenChangeAuthor_RequiresAntiforgery()
     {
         var (_, session) = await _nextSignedUpUserAsync();
@@ -1181,35 +1082,6 @@ public class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<PasswordHa
     #endregion
 
     #region Delete media tests
-
-    [Fact]
-    public async Task TestCreateMedia_ThenDeleteIt()
-    {
-        var (_, session) = await _nextSignedUpUserAsync();
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.PostProtectedMultipartFormAsync(
-            "/media/-new", "name=submitButton".AsFormSubmitSelector(),
-            new Dictionary<string, IMultipartEntry>
-            {
-                ["upload"] = new MultipartFile(name, file)
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        var fetchUrl = response.Headers.Location?.OriginalString;
-        Assert.NotNull(fetchUrl);
-        var slug = fetchUrl.SlugName();
-
-        _logger.LogInformation("Delete media");
-        response = await _client.PostProtectedFormAsync(
-            $"/media/{slug}/manage", "value=Confirm delete".AsFormSubmitSelector(),
-            new Dictionary<string, string>
-            {
-                ["cb_delete"] = "on"
-            }, session, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreateMedia_ThenDeleteIt_RequiresConfirmation()

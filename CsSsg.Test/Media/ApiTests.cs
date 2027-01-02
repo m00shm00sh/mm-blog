@@ -146,9 +146,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         Assert.Equal('7', suffix[12]);
     }
 
-    [InlineData(-1)]
-    [InlineData(2)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.InvalidRevisionNumbers), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreateMedia_ThenFetchInvalidRevision_Fails(int revNum)
     {
         await using var dbContext = _contextFactory();
@@ -388,32 +387,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #endregion
 
     #region Update media tests
-
-    [Fact]
-    public async Task TestCreateMedia_ThenUpdateIt()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (_, user) = await _nextUserAsync(dbContext);
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var cType = "xxx/aaa";
-        var file = _makeMediaObject(cType, stream);
-        var name = $"smiley{_nextFileId}.png";
-        var result = await MediaRouting.DoSubmitMediaCreationAsync(name, file, stream, user,
-            new StorageConnections(dbContext), TestContext.Current.CancellationToken);
-        var slug = result.RequireSuccess(_logger, "create-media");
-        var cToken = new SharedContent.ConcurrencyToken();
-
-        _logger.LogInformation("Update media");
-        await using var stream2 = new RepeatingByteStream(2, 2);
-        var cType2 = "xxx/bbb";
-        var newFile = _makeMediaObject(cType2, stream2);
-        var updateResult = await MediaRouting.DoSubmitMediaEditForNameAsync(slug, user, newFile, stream2, false, cToken,
-            new StorageConnections(dbContext), TestContext.Current.CancellationToken);
-        updateResult.IfSome(failCode => Assert.Fail($"update failed: {failCode}"));
-    }
 
     [Fact]
     public async Task TestCreateMedia_ThenUpdateIt_ThenFetchRevisions()
@@ -670,32 +643,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #region Rename media tests
 
     [Fact]
-    public async Task TestCreateMedia_ThenRenameIt()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (_, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var cType = "xxx/aaa";
-        var file = _makeMediaObject(cType, stream);
-        var name = $"smiley{_nextFileId}.png";
-        var result = await MediaRouting.DoSubmitMediaCreationAsync(name, file, stream, user,
-            new StorageConnections(dbContext), TestContext.Current.CancellationToken);
-        var slug = result.RequireSuccess(_logger, "create-media");
-        var cToken = new SharedContent.ConcurrencyToken();
-
-        _logger.LogInformation("Rename entry");
-        var newSlug = $"smileyX{_nextFileId}.png";
-        var command = new Rename(newSlug);
-        var manageResult = await MediaRouting.DoSubmitRenameForNameAsync(slug, uid, command, cToken,
-            dbContext, TestContext.Current.CancellationToken);
-        manageResult.RequireSuccess(_logger, "rename-media");
-    }
-
-    [Fact]
     public async Task TestCreatePost_ThenRename_ThenFetchIt_FailsForOldName()
     {
         await using var dbContext = _contextFactory();
@@ -843,31 +790,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #endregion
 
     #region Change post tags tests
-
-    [Fact]
-    public async Task TestCreateMedia_ThenMakeItUnlisted()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (_, user) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var cType = "xxx/aaa";
-        var file = _makeMediaObject(cType, stream);
-        var name = $"smiley{_nextFileId}.png";
-        var result = await MediaRouting.DoSubmitMediaCreationAsync(name, file, stream, user,
-            new StorageConnections(dbContext), TestContext.Current.CancellationToken);
-        var slug = result.RequireSuccess(_logger, "create-media");
-        var cToken = new SharedContent.ConcurrencyToken();
-
-        _logger.LogInformation("Change permissions");
-        var command = new SetTags(new PostTags(visibility: PostVisibility.Unlisted));
-        var manageResult = await MediaRouting.DoSubmitChangeTagsForNameAsync(slug, uid, command, cToken,
-            dbContext, TestContext.Current.CancellationToken);
-        manageResult.RequireSuccess(_logger, "chtag");
-    }
 
     [Fact]
     public async Task TestCreateMedia_ThenMakeItUnlisted_ThenCheckTags()
@@ -1022,32 +944,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #endregion
 
     #region Change post author tests
-
-    [Fact]
-    public async Task TestCreateMedia_ThenChangeAuthor()
-    {
-        await using var dbContext = _contextFactory();
-        var rLogger = _loggerFactory.CreateLogger<Routing>();
-        var (_, user) = await _nextUserAsync(dbContext);
-        var (email2, _) = await _nextUserAsync(dbContext);
-        var uid = user.RequireUid();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var cType = "xxx/aaa";
-        var file = _makeMediaObject(cType, stream);
-        var name = $"smiley{_nextFileId}.png";
-        var result = await MediaRouting.DoSubmitMediaCreationAsync(name, file, stream, user,
-            new StorageConnections(dbContext), TestContext.Current.CancellationToken);
-        var slug = result.RequireSuccess(_logger, "create-media");
-        var cToken = new SharedContent.ConcurrencyToken();
-
-        _logger.LogInformation("Change entry author");
-        var command = new SetAuthor(email2);
-        var manageResult = await MediaRouting.DoSubmitSetAuthorForNameAsync(slug, uid, false, command, cToken,
-            dbContext, TestContext.Current.CancellationToken);
-        manageResult.RequireSuccess(_logger, "chauthor");
-    }
 
     [Fact]
     public async Task TestCreateMedia_ThenChangeAuthor_ThenCheckPermissions()

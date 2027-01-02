@@ -171,9 +171,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreateMedia_ThenViewIt(bool publicFetch, HttpStatusCode expStatus)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -206,9 +205,8 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
             Assert.Equal(expStatus, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.NotModified)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.ConditionalViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreateMedia_ThenViewIt_SkipsConditionally(bool publicRefetch,
         HttpStatusCode expStatus)
     {
@@ -587,27 +585,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #region Rename media tests
 
     [Fact]
-    public async Task TestCreateMedia_ThenRenameIt()
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.ApiPostFileWithBearerAsync("/media", token, name, file,
-            TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        _logger.LogInformation("Rename entry");
-        var newSlug = $"smiley{_nextFileId}.b";
-        var cmd = new MC.Rename(newSlug);
-        response = await _client.ApiPostJsonWithBearerAsync($"/media/{slugName}/rename", token, cmd, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
-
-    [Fact]
     public async Task TestCreateMedia_ThenRenameIt_RequiresAuth()
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -685,28 +662,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #endregion
 
     #region Change media tags tests
-
-    [Fact]
-    public async Task TestCreateMedia_ThenMakeItUnlisted()
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.ApiPostFileWithBearerAsync("/media", token, name, file, TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        _logger.LogInformation("Change perms");
-        var cmd = new MC.SetTags(new MC.PostTags
-        {
-            Visibility = MC.PostVisibility.Unlisted
-        });
-        response = await _client.ApiPostJsonWithBearerAsync($"/media/{slugName}/tags", token, cmd, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreateMedia_ThenMakeItUnlisted_RequiresAuth()
@@ -835,26 +790,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #region Change media author tests
 
     [Fact]
-    public async Task TestCreateMedia_ThenChangeAuthor()
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.ApiPostFileWithBearerAsync("/media", token, name, file, TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        var (u2, _) = await _nextSignedUpUserAsync();
-        _logger.LogInformation("Change author");
-        var cmd = new MC.SetAuthor(u2.Email);
-        response = await _client.ApiPostJsonWithBearerAsync($"/media/{slugName}/chauthor", token, cmd, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
-
-    [Fact]
     public async Task TestCreateMedia_ThenChangeAuthor_RequiresAuth()
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -889,8 +824,9 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
 
         _logger.LogInformation("Attempt to change author");
         var cmd = new MC.SetAuthor("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@");
-        response = await _client.ApiPostJsonAsync($"/media/{slugName}/chauthor", cmd, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response = await _client.ApiPostJsonWithBearerAsync($"/media/{slugName}/chauthor", token, cmd,
+            token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -924,24 +860,6 @@ public partial class ApiTests : IClassFixture<PostgresFixture>, IClassFixture<Pa
     #endregion
 
     #region Delete media tests
-
-    [Fact]
-    public async Task TestCreateMedia_ThenDeleteIt()
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create media");
-        await using var stream = new RepeatingByteStream(1, 1);
-        var file = new TestMedia("a/a", stream);
-        var name = $"smiley{_nextFileId}.a";
-        var response = await _client.ApiPostFileWithBearerAsync("/media", token, name, file, TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        _logger.LogInformation("Delete media");
-        response = await _client.ApiDeleteWithBearerAsync($"/media/{slugName}", token, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreateMedia_ThenDeleteIt_RequiresAuth()

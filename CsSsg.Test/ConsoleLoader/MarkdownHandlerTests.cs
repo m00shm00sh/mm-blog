@@ -51,6 +51,58 @@ public class MarkdownHandlerTests
     }
 
     [Fact]
+    public void TestRewriteMediaLinks_DoesNotRewriteLabelContainingTarget()
+    {
+        const string markdown = "[see ../media/a.png here](../media/a.png)";
+        var resolutions = new Dictionary<string, AssetResolution>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["a.png"] = AssetResolution.Success("resolved.png")
+        };
+
+        var result = MarkdownHandler.RewriteMediaLinks(markdown, resolutions);
+
+        Assert.Empty(result.FailedAssets);
+        Assert.Equal("[see ../media/a.png here](/media/resolved.png)", result.Markdown);
+    }
+
+    [Fact]
+    public void TestRewriteMediaLinks_RewritesBothTargetsInNestedImageLink()
+    {
+        const string markdown = "[![Alt](../media/a.png)](../media/a.png)";
+        var resolutions = new Dictionary<string, AssetResolution>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["a.png"] = AssetResolution.Success("resolved.png")
+        };
+
+        var result = MarkdownHandler.RewriteMediaLinks(markdown, resolutions);
+
+        Assert.Empty(result.FailedAssets);
+        Assert.Equal("[![Alt](/media/resolved.png)](/media/resolved.png)", result.Markdown);
+    }
+
+    [Fact]
+    public void TestRewriteMediaLinks_RewritesReferenceDefinitions()
+    {
+        const string markdown = "![Alt][ref]\n\n[ref]: ../media/a.png";
+        var resolutions = new Dictionary<string, AssetResolution>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["a.png"] = AssetResolution.Success("resolved.png")
+        };
+
+        var result = MarkdownHandler.RewriteMediaLinks(markdown, resolutions);
+
+        Assert.Empty(result.FailedAssets);
+        Assert.Equal("![Alt][ref]\n\n[ref]: /media/resolved.png", result.Markdown);
+
+        var failed = MarkdownHandler.RewriteMediaLinks("![Alt][ref]\n\n[ref]: ../media/missing.png",
+            new Dictionary<string, AssetResolution>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["missing.png"] = AssetResolution.Failed()
+            });
+        Assert.Equal(["missing.png"], failed.FailedAssets);
+    }
+
+    [Fact]
     public void TestBuildUploads_DetectsCollisionBeforeUpload()
     {
         using var directory = new TempDirectory();

@@ -123,9 +123,8 @@ public partial class ApiTests
         }
     }
 
-    [InlineData(false, HttpStatusCode.OK)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.PublicViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt(bool publicFetch, HttpStatusCode expStatus)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -152,9 +151,8 @@ public partial class ApiTests
             Assert.Equal(expStatus, response.StatusCode);
     }
 
-    [InlineData(false, HttpStatusCode.NotModified)]
-    [InlineData(true, HttpStatusCode.Forbidden)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.ConditionalViewCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestSignup_ThenCreatePost_ThenViewIt_SkipsConditionally(bool publicRefetch,
         HttpStatusCode expStatus)
     {
@@ -436,9 +434,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(PostVisibility.Public)]
-    [InlineData(PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItsStatsPublicly(PostVisibility newVisibility)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -460,24 +457,6 @@ public partial class ApiTests
     #endregion
 
     #region Rename post tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenRenameIt()
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var response = await _client.ApiPostJsonWithBearerAsync("/blog", token, post, token: TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        _logger.LogInformation("Rename entry");
-        var newSlug = $"<Hello -{_nextPostId}>";
-        var cmd = new IManageCommand.Rename(newSlug);
-        response = await _client.ApiPostJsonWithBearerAsync($"/blog/{slugName}/rename", token, cmd, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenRenameIt_RequiresAuth()
@@ -549,23 +528,6 @@ public partial class ApiTests
 
     #region Change post tags tests
 
-    [InlineData(PostVisibility.Public)]
-    [InlineData(PostVisibility.Unlisted)]
-    [Theory]
-    public async Task TestCreatePost_ThenChangeItsVisibility(PostVisibility newVisibility)
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var response = await _client.ApiPostJsonWithBearerAsync("/blog", token, post, token: TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        _logger.LogInformation("Change perms");
-        await _setVisibilityAsync(token, slugName, newVisibility);
-    }
-
     [Fact]
     public async Task TestCreatePost_ThenMakeItPublic_RequiresAuth()
     {
@@ -586,9 +548,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [InlineData(PostVisibility.Public)]
-    [InlineData(PostVisibility.Unlisted)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityValues), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenViewItPublicly(PostVisibility newVisibility)
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -629,9 +590,8 @@ public partial class ApiTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [InlineData(PostVisibility.Public, true)]
-    [InlineData(PostVisibility.Unlisted, false)]
     [Theory]
+    [MemberData(nameof(HttpEndpointTestData.VisibilityListingCases), MemberType = typeof(HttpEndpointTestData))]
     public async Task TestCreatePost_ThenChangeItsVisibility_ThenCheckPublicListing(
         PostVisibility newVisibility, bool shouldExistInListing)
     {
@@ -708,24 +668,6 @@ public partial class ApiTests
     #region Change post author tests
 
     [Fact]
-    public async Task TestCreatePost_ThenChangeAuthor()
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var response = await _client.ApiPostJsonWithBearerAsync("/blog", token, post, token: TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        var (u2, _) = await _nextSignedUpUserAsync();
-        _logger.LogInformation("Change author");
-        var cmd = new IManageCommand.SetAuthor(u2.Email);
-        response = await _client.ApiPostJsonWithBearerAsync($"/blog/{slugName}/chauthor", token, cmd, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
-
-    [Fact]
     public async Task TestCreatePost_ThenChangeAuthor_RequiresAuth()
     {
         var (_, token) = await _nextSignedUpUserAsync();
@@ -756,8 +698,9 @@ public partial class ApiTests
 
         _logger.LogInformation("Attempt to change author");
         var cmd = new IManageCommand.SetAuthor("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@");
-        response = await _client.ApiPostJsonAsync($"/blog/{slugName}/chauthor", cmd, token: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response = await _client.ApiPostJsonWithBearerAsync($"/blog/{slugName}/chauthor", token, cmd,
+            token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -789,23 +732,6 @@ public partial class ApiTests
     #endregion
 
     #region Delete post tests
-
-    [Fact]
-    public async Task TestCreatePost_ThenDeleteIt()
-    {
-        var (_, token) = await _nextSignedUpUserAsync();
-
-        _logger.LogInformation("Create post");
-        var post = new Contents($"Hello {_nextPostId}", "# World");
-        var response = await _client.ApiPostJsonWithBearerAsync("/blog", token, post, token: TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        var slugName = await response.ReadAsJsonAsync<string>(TestContext.Current.CancellationToken);
-
-        _logger.LogInformation("Delete post");
-        response = await _client.ApiDeleteWithBearerAsync($"/blog/{slugName}", token,
-            TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
 
     [Fact]
     public async Task TestCreatePost_ThenDeleteIt_RequiresAuth()

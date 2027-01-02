@@ -111,6 +111,12 @@ public partial class ApiTests
         var contents = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains(target.Email, contents);
         Assert.Contains("view:public", contents);
+
+        var selfResponse = await _client.GetWithOptionsAsync("/user/details/roles",
+            new GetOptions { Cookie = viewerCookie }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, selfResponse.StatusCode);
+        var selfContents = await selfResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(viewer.Email, selfContents);
     }
 
     [Fact]

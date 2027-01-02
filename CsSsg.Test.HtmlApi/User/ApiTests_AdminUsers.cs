@@ -61,6 +61,11 @@ public partial class ApiTests
         var (_, adminCookie) = await _createAdminAsync();
         response = await _getAdminUsersAsync(adminCookie);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var missingDetails = await _client.GetWithOptionsAsync(
+            "/user/details?user=" + Uri.EscapeDataString("missing@example.com"),
+            new GetOptions { Cookie = adminCookie }, token: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, missingDetails.StatusCode);
     }
 
     [Fact]
